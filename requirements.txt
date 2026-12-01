@@ -1,0 +1,2 @@
+# Phase 1 audit engine intentionally has no runtime dependencies.
+# discord.py and FastAPI will be introduced in later phases.
