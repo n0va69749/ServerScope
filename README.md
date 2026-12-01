@@ -1,28 +1,63 @@
-# ServerScope — Phase 1
+# ServerScope
 
-A deterministic audit engine for normalized Discord server snapshots.
+ServerScope is a Discord server configuration audit tool. The score is a heuristic indicator, not a security guarantee.
 
-## Scope
+## Phase 1 — deterministic audit engine
 
-- Detects roles with elevated permissions.
+- Detects selected elevated role permissions.
 - Reviews explicit `@everyone` channel visibility grants.
-- Detects duplicate visible channel names as informational findings.
-- Flags disabled moderation 2FA requirement when that setting is supplied.
-- Marks reports as partial when collection coverage is incomplete.
-- Avoids claiming that a numeric score is a security guarantee.
+- Reports duplicate visible channel names as informational findings.
+- Marks incomplete collection and suppresses the score when coverage is partial.
 
-## Run tests
+## Phase 2 — Discord bot adapter
+
+The bot converts Discord server metadata into the normalized audit snapshot and exposes the `/serverscope-audit` application command. The command is restricted to members with **Manage Server** permission and responds ephemerally.
+
+### Requirements
+
+- Python 3.11+
+- A Discord application and bot token
+- Bot invited with the `bot` and `applications.commands` scopes
+- Minimum intended bot permissions: View Channels and Send Messages (plus Embed Links). Do not grant Administrator.
+- Give the bot access only to channels intended to be included in the audit.
+
+### Run locally
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Set the `DISCORD_TOKEN` environment variable, then run:
+
+```bash
+python bot.py
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:DISCORD_TOKEN = "YOUR_BOT_TOKEN"
+python bot.py
+```
+
+Do not commit your token or put it in source code.
+
+### Privacy and coverage
+
+The adapter reads server metadata and permission configuration only. It does not read message contents. Channels the bot cannot view are excluded and listed as coverage limitations; the report will not show a score when collection is incomplete.
+
+## Current limitations
+
+- Effective permissions across combined role/member overwrites are not fully resolved yet.
+- Threads and all Discord security settings are not covered.
+- This is not a complete security audit and does not make changes to the server.
+- No web dashboard, database, subscriptions, or hosted service is included yet.
+
+## Tests
 
 ```bash
 python -m unittest discover -s tests -v
 ```
-
-## Design
-
-The audit engine is deliberately independent of `discord.py`. A later Discord adapter will convert Discord API objects into the dataclasses in `serverscope.models`. This separation makes the rules deterministic and testable without a live server.
-
-## Important limitations
-
-This first phase does not yet calculate effective permissions across role/member overwrites, inspect all Discord security settings, connect to Discord, or provide a web dashboard. It must not be marketed as a complete security audit yet.
-
-The initial rules are conservative heuristics. Public `@everyone` visibility is reported as low-severity review guidance, not automatically treated as a vulnerability.
