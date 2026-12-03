@@ -8,6 +8,8 @@ import httpx
 from serverscope.models import AuditSnapshot, ChannelSnapshot, OverwriteSnapshot, RoleSnapshot
 
 API_BASE = "https://discord.com/api/v10"
+MANAGE_GUILD = 1 << 5
+ADMINISTRATOR = 1 << 3
 
 
 class DiscordAPIError(RuntimeError):
