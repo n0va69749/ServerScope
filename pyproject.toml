@@ -3,10 +3,19 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "serverscope-phase1"
-version = "0.1.0"
-description = "ServerScope Phase 1 deterministic Discord server audit engine"
+name = "serverscope"
+version = "0.2.0"
+description = "Discord server configuration auditing service"
 requires-python = ">=3.11"
+dependencies = [
+    "discord.py>=2.4,<3.0",
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "httpx>=0.27,<1.0",
+    "SQLAlchemy>=2.0,<3.0",
+    "itsdangerous>=2.2,<3.0",
+    "jinja2>=3.1,<4.0",
+]
 
-[tool.setuptools]
-packages = ["serverscope"]
+[tool.setuptools.packages.find]
+include = ["serverscope*"]
