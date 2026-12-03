@@ -1,8 +1,10 @@
 import base64
 import json
 import os
+import re
 import tempfile
 import unittest
+from unittest.mock import PropertyMock, patch
 from datetime import timedelta
 
 from itsdangerous import TimestampSigner
@@ -76,6 +78,51 @@ class WebApplicationTests(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn("Landing Test User", dashboard.text)
         self.assertIn('id="server-count"', dashboard.text)
+
+
+    def test_login_route_shows_interstitial_before_discord_oauth(self):
+        with TestClient(app) as client:
+            response = client.get("/auth/login", follow_redirects=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("ServerScope에 로그인", response.text)
+        self.assertIn('name="consent"', response.text)
+        self.assertIn('href="/terms"', response.text)
+        self.assertIn('href="/privacy"', response.text)
+        self.assertNotIn("discord.com/oauth2/authorize", response.headers.get("location", ""))
+
+    def test_login_post_requires_csrf_and_consent(self):
+        with TestClient(app) as client:
+            page = client.get("/auth/login")
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+            response = client.post("/auth/login", data={"csrf": csrf}, follow_redirects=False)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("확인해 주세요", response.text)
+
+    def test_login_redirects_to_discord_only_after_consent(self):
+        with TestClient(app) as client:
+            page = client.get("/auth/login")
+            import re
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+            with patch.object(type(settings), "oauth_ready", new_callable=PropertyMock, return_value=True):
+                with patch("serverscope.web.main.oauth_url", return_value="https://discord.example/oauth"):
+                    response = client.post(
+                        "/auth/login",
+                        data={"csrf": csrf, "consent": "accepted"},
+                        follow_redirects=False,
+                    )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], "https://discord.example/oauth")
+
+
+    def test_login_legal_notice_pages_render(self):
+        with TestClient(app) as client:
+            terms = client.get("/terms")
+            privacy = client.get("/privacy")
+        self.assertEqual(terms.status_code, 200)
+        self.assertIn("서비스 이용약관", terms.text)
+        self.assertEqual(privacy.status_code, 200)
+        self.assertIn("개인정보 처리방침", privacy.text)
+        self.assertIn("메시지 내용, DM, 첨부파일", privacy.text)
 
     def test_stale_guild_access_requires_reauthentication(self):
         user = User(discord_id="100000000000000002", username="stale-access")

@@ -7,7 +7,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -251,13 +251,114 @@ def pricing(request: Request):
     )
 
 
-@app.get("/auth/login")
-def login(request: Request):
+@app.get("/auth/login", response_class=HTMLResponse)
+def login(request: Request, db: Session = Depends(get_db)):
+    user_id = request.session.get("user_id")
+    if user_id:
+        if db.get(User, str(user_id)) is not None:
+            return RedirectResponse("/", status_code=303)
+        request.session.clear()
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={
+            "csrf": csrf_token(request),
+            "oauth_ready": settings.oauth_ready,
+            "error": None,
+        },
+    )
+
+
+@app.post("/auth/login")
+async def login_continue(request: Request):
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/x-www-form-urlencoded":
+        raise HTTPException(status_code=415, detail="지원하지 않는 로그인 요청 형식입니다.")
+    body = await request.body()
+    if len(body) > 8192:
+        raise HTTPException(status_code=413, detail="로그인 요청이 너무 큽니다.")
+    form = parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
+    expected = request.session.get("csrf_token", "")
+    supplied = form.get("csrf", [""])[0]
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
+
+    if form.get("consent", [""])[0] != "accepted":
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "csrf": csrf_token(request),
+                "oauth_ready": settings.oauth_ready,
+                "error": "계속하려면 서비스 이용 안내와 개인정보 처리 안내를 확인해 주세요.",
+            },
+            status_code=400,
+        )
+
     if not settings.oauth_ready:
         raise HTTPException(status_code=503, detail="Discord OAuth 설정이 완료되지 않았습니다.")
+
     state = secrets.token_urlsafe(32)
     request.session["oauth_state"] = state
     return RedirectResponse(oauth_url(state), status_code=302)
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms_page(request: Request):
+    sections = [
+        {
+            "title": "서비스 목적",
+            "body": "ServerScope는 Discord 서버의 역할, 채널, 권한 구성과 같은 기술적 설정을 읽기 전용으로 점검하고 결과를 제공하는 서비스입니다.",
+        },
+        {
+            "title": "정당한 이용 권한",
+            "body": "이용자는 자신이 소유하거나 관리 권한을 보유한 Discord 서버만 연결하고 검사해야 합니다. 타인의 서버에 무단으로 접근하거나 서비스 기능을 악용해서는 안 됩니다.",
+        },
+        {
+            "title": "검사 결과의 한계",
+            "body": "검사 결과는 자동화된 설정 점검을 바탕으로 한 참고 정보이며, 서버의 안전이나 보안 상태를 보증하지 않습니다. 중요한 설정을 변경하기 전에는 서버 관리자가 직접 내용을 확인해야 합니다.",
+        },
+        {
+            "title": "서비스 운영",
+            "body": "서비스 점검, 장애 대응 또는 기능 개선을 위해 일부 기능이 일시적으로 제한될 수 있습니다. 서비스의 주요 기능이나 운영 방식이 바뀌면 이 안내도 함께 갱신됩니다.",
+        },
+    ]
+    return templates.TemplateResponse(
+        request=request,
+        name="legal.html",
+        context={"title": "서비스 이용약관", "eyebrow": "TERMS OF SERVICE", "sections": sections},
+    )
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy_page(request: Request):
+    sections = [
+        {
+            "title": "처리하는 Discord 계정 정보",
+            "body": "로그인 및 계정 확인을 위해 Discord 계정 고유 ID, 사용자명, 표시 이름, 프로필 이미지 정보를 처리합니다. Discord OAuth를 통해 확인되는 서버 목록 중 이용자가 소유하거나 관리 권한을 가진 서버의 ID, 이름, 아이콘, 소유 여부 및 권한 정보도 처리합니다.",
+        },
+        {
+            "title": "서버 검사 정보",
+            "body": "검사 기능 제공을 위해 서버의 역할·채널 구성, 권한 설정, 개별 멤버의 채널 권한 덮어쓰기 등 기술적 설정과 검사 결과를 처리합니다. 메시지 내용, DM, 첨부파일은 수집하거나 검사하지 않습니다.",
+        },
+        {
+            "title": "처리 목적",
+            "body": "처리 정보는 Discord 계정 인증, 관리 가능한 서버 표시, 서버 설정 검사, 검사 결과 및 이용 횟수 관리에 사용됩니다. ServerScope는 Discord 계정 비밀번호를 받거나 저장하지 않습니다.",
+        },
+        {
+            "title": "보관 및 삭제 관련 안내",
+            "body": "계정 정보, 서버 설정 정보 및 검사 기록은 서비스 기능 제공을 위해 데이터베이스에 저장됩니다. 현재 버전에는 이용자가 직접 계정이나 검사 기록을 삭제하는 기능이 없습니다. 구체적인 보관 기간과 삭제 요청 창구는 운영 정책으로 별도 확정·고지해야 합니다.",
+        },
+        {
+            "title": "외부 서비스 이용",
+            "body": "로그인 인증은 Discord OAuth를 통해 진행됩니다. 웹 서비스와 검사 작업 처리를 위해 호스팅 및 데이터베이스 사업자의 인프라를 이용할 수 있습니다.",
+        },
+    ]
+    return templates.TemplateResponse(
+        request=request,
+        name="legal.html",
+        context={"title": "개인정보 처리방침", "eyebrow": "PRIVACY NOTICE", "sections": sections},
+    )
 
 
 @app.get("/auth/callback")
