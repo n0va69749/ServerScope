@@ -101,9 +101,9 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         if user is None:
             request.session.clear()
     return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
+        request=request,
+        name="index.html",
+        context={
             "user": user,
             "csrf": csrf_token(request),
             "oauth_ready": settings.oauth_ready,
