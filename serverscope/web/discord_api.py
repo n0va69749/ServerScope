@@ -146,7 +146,7 @@ def _optional_int(value: Any) -> int | None:
 
 
 def _permission_names(value: int) -> frozenset[str]:
-    permissions = discord.Permissions(value=value)
+    permissions = discord.Permissions(value)
     return frozenset(name for name, enabled in permissions if enabled)
 
 
@@ -157,7 +157,7 @@ def _can_view_channel(
     everyone_id: str,
     bot_user_id: str,
 ) -> bool:
-    permissions = discord.Permissions(value=base_value)
+    permissions = discord.Permissions(base_value)
 
     # Discord applies the @everyone overwrite first.
     everyone = next(
