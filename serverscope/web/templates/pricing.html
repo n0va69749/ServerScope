@@ -32,6 +32,7 @@
       <header class="topbar">
         <div class="breadcrumb"><a href="/">ServerScope</a> <span>/</span> 요금제</div>
         <div class="topbar-actions">
+          {% if bot_invite_url %}<a class="quiet-button" href="{{ bot_invite_url }}" target="_blank" rel="noopener noreferrer">봇 초대하기 ↗</a>{% endif %}
           {% if logged_in %}
           <a class="quiet-button" href="/">대시보드로 이동</a>
           {% else %}
