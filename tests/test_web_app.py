@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import re
 import tempfile
 import unittest
 from unittest.mock import PropertyMock, patch
@@ -92,7 +93,6 @@ class WebApplicationTests(unittest.TestCase):
     def test_login_post_requires_csrf_and_consent(self):
         with TestClient(app) as client:
             page = client.get("/auth/login")
-            import re
             csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
             response = client.post("/auth/login", data={"csrf": csrf}, follow_redirects=False)
         self.assertEqual(response.status_code, 400)
@@ -112,6 +112,17 @@ class WebApplicationTests(unittest.TestCase):
                     )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "https://discord.example/oauth")
+
+
+    def test_login_legal_notice_pages_render(self):
+        with TestClient(app) as client:
+            terms = client.get("/terms")
+            privacy = client.get("/privacy")
+        self.assertEqual(terms.status_code, 200)
+        self.assertIn("서비스 이용약관", terms.text)
+        self.assertEqual(privacy.status_code, 200)
+        self.assertIn("개인정보 처리방침", privacy.text)
+        self.assertIn("메시지 내용, DM, 첨부파일", privacy.text)
 
     def test_stale_guild_access_requires_reauthentication(self):
         user = User(discord_id="100000000000000002", username="stale-access")
