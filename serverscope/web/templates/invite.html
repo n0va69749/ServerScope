@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111116">
+  <meta name="description" content="ServerScope 봇을 Discord 서버에 연결하는 방법과 요청 권한을 확인합니다.">
+  <title>봇 연결 — ServerScope</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-auth-motion">
+</head>
+<body class="invite-page">
+  <main class="invite-shell">
+    <header class="invite-topbar">
+      <a class="invite-wordmark" href="/home" aria-label="ServerScope 홈으로 이동">
+        <span class="invite-logo" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>ServerScope</span>
+      </a>
+      <a class="invite-back" href="/home">홈으로 돌아가기 <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <section class="invite-hero">
+      <div class="invite-hero-copy">
+        <div class="invite-overline"><span class="invite-overline-dot"></span> BOT INSTALLATION / 02</div>
+        <h1>서버와<br><em>연결을 시작하세요.</em></h1>
+        <p>ServerScope 봇을 연결하면 서버의 역할과 채널 권한 구성을 대시보드에서 점검할 수 있습니다.</p>
+        <div class="invite-hero-meta"><span>READ-ONLY INSPECTION</span><span>·</span><span>DISCORD APP</span></div>
+      </div>
+      <div class="invite-visual" aria-label="ServerScope 봇과 서버의 연결 과정을 나타낸 그래픽">
+        <div class="invite-visual-grid"></div>
+        <div class="invite-visual-label">CONNECTION MAP <span>● READY</span></div>
+        <div class="invite-orbit orbit-outer"></div>
+        <div class="invite-orbit orbit-inner"></div>
+        <div class="invite-link-line"></div>
+        <div class="invite-node invite-node-server">
+          <span class="invite-node-icon">▦</span><span><b>YOUR SERVER</b><small>Discord 공간</small></span>
+        </div>
+        <div class="invite-node invite-node-bot">
+          <span class="invite-node-icon">S</span><span><b>SERVERSCOPE</b><small>검사 봇</small></span>
+        </div>
+        <div class="invite-signal signal-one"></div><div class="invite-signal signal-two"></div>
+        <div class="invite-visual-caption">권한 설정을 읽고<br>검사 결과를 전달합니다.</div>
+      </div>
+    </section>
+
+    <section class="invite-details">
+      <div class="invite-section-heading">
+        <div><div class="invite-kicker">BEFORE YOU CONNECT</div><h2>연결 전에 확인하세요.</h2></div>
+        <span class="invite-section-index">01 / 03</span>
+      </div>
+      <div class="invite-detail-grid">
+        <article class="invite-detail-card">
+          <div class="invite-card-index">A — PERMISSION</div>
+          <div class="invite-card-icon">◉</div>
+          <h3>요청 권한은 하나</h3>
+          <p>현재 초대 설정은 <strong>채널 보기</strong> 권한만 요청합니다. 관리자 권한이나 서버 설정 변경 권한은 요청하지 않습니다.</p>
+          <div class="invite-permission-tag"><span>VIEW_CHANNEL</span><b>1024</b></div>
+        </article>
+        <article class="invite-detail-card">
+          <div class="invite-card-index">B — DATA SCOPE</div>
+          <div class="invite-card-icon">⌁</div>
+          <h3>설정 정보만 검사</h3>
+          <p>역할·채널 구조와 권한 구성을 확인합니다. 메시지 내용, DM, 첨부파일은 수집하거나 검사하지 않습니다.</p>
+          <div class="invite-permission-tag permission-muted"><span>CONFIGURATION ONLY</span><b>READ</b></div>
+        </article>
+        <article class="invite-detail-card">
+          <div class="invite-card-index">C — AUTHORIZATION</div>
+          <div class="invite-card-icon">↗</div>
+          <h3>서버 선택은 Discord에서</h3>
+          <p>다음 단계에서 Discord가 표시하는 서버 목록 중 봇을 추가할 곳을 선택합니다. 추가 권한이 있는 계정이어야 합니다.</p>
+          <div class="invite-permission-tag permission-muted"><span>DISCORD APPROVAL</span><b>STEP 03</b></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="invite-action">
+      <div class="invite-action-copy">
+        <div class="invite-kicker">READY TO CONNECT?</div>
+        <h2>서버 연결을 진행할까요?</h2>
+        <p>계속하면 Discord의 공식 봇 추가 화면으로 이동합니다. 실제 서버 선택과 승인은 Discord에서 직접 진행됩니다.</p>
+      </div>
+      {% if error %}
+      <div class="invite-error" role="alert">{{ error }}</div>
+      {% endif %}
+      <form class="invite-form" action="/invite/continue" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="invite-ack" for="invite-ack">
+          <input id="invite-ack" type="checkbox" name="invite_ack" value="accepted" required>
+          <span class="invite-ack-mark" aria-hidden="true"></span>
+          <span>요청 권한과 검사 범위를 확인했습니다.</span>
+        </label>
+        {% if invite_ready %}
+        <button class="invite-submit" type="submit"><span>Discord에서 서버 선택하기</span><b aria-hidden="true">↗</b></button>
+        {% else %}
+        <button class="invite-submit" type="button" disabled><span>봇 초대 설정 대기 중</span><b aria-hidden="true">↗</b></button>
+        <p class="invite-setup-note">운영 환경에 Discord 애플리케이션 ID가 설정되면 초대를 사용할 수 있습니다.</p>
+        {% endif %}
+      </form>
+    </section>
+
+    <footer class="invite-footer"><span>© 2026 SERVERSCOPE</span><span>YOU STAY IN CONTROL.</span></footer>
+  </main>
+</body>
+</html>
