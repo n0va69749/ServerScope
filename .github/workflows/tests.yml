@@ -8,6 +8,9 @@ on:
 jobs:
   unittest:
     runs-on: ubuntu-latest
+    env:
+      COOKIE_SECURE: "false"
+      SESSION_SECRET: "serverscope-test-session-secret-32-characters-minimum"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
