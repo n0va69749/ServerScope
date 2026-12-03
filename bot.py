@@ -6,9 +6,14 @@ import os
 import discord
 from discord import app_commands
 from discord.ext import commands
+from dotenv import load_dotenv
 
 from serverscope import AuditEngine, AuditReport, Severity
 from serverscope.discord_adapter import build_snapshot
+
+# Load local/CoreLab .env values without overriding variables already supplied
+# by the hosting platform.
+load_dotenv()
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -140,9 +145,12 @@ async def serverscope_audit_error(
 
 
 def main() -> None:
-    token = os.getenv("DISCORD_TOKEN")
+    token = os.getenv("DISCORD_TOKEN") or os.getenv("DISCORD_BOT_TOKEN")
     if not token:
-        raise RuntimeError("DISCORD_TOKEN 환경변수가 설정되지 않았어.")
+        raise RuntimeError(
+            "DISCORD_TOKEN 또는 DISCORD_BOT_TOKEN 환경변수가 설정되지 않았어. "
+            "CoreLab 환경변수 또는 .env 파일을 확인해줘."
+        )
     bot.run(token)
 
 
