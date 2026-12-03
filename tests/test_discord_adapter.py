@@ -33,7 +33,7 @@ class DiscordAdapterTests(unittest.TestCase):
         guild.member_count = 5
         guild.verification_level = discord.VerificationLevel.low
         guild.explicit_content_filter = discord.ContentFilter.no_role
-        guild.mfa_level = discord.MFALevel.none
+        guild.mfa_level = 0
 
         bot_member = MagicMock(spec=discord.Member)
         snapshot = build_snapshot(guild, bot_member)
