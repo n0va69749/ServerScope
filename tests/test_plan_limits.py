@@ -34,11 +34,12 @@ class PlanLimitTests(unittest.TestCase):
         Base.metadata.create_all(bind=engine)
         self.db = SessionLocal()
         self.user_id = "test" + uuid.uuid4().hex[:16]
+        self.guild_base = 800000000000000000 + (uuid.uuid4().int % 100000000000000000)
+        self.guild_ids = [str(self.guild_base + index) for index in range(1, 7)]
         self.user = User(discord_id=self.user_id, username="Plan test")
         self.db.add(self.user)
-        self.db.add(WorkerState(id="primary", last_seen_at=utcnow()))
-        for index in range(1, 7):
-            guild_id = str(900000000000000000 + index)
+        self.db.merge(WorkerState(id="primary", last_seen_at=utcnow()))
+        for index, guild_id in enumerate(self.guild_ids, start=1):
             self.db.add(GuildAccess(
                 user_id=self.user_id, guild_id=guild_id, name=f"Test guild {index}",
                 owner=True, permissions="0",
@@ -52,29 +53,29 @@ class PlanLimitTests(unittest.TestCase):
 
     def test_free_server_registration_cap(self):
         result = register_guild(
-            "900000000000000001", make_request(), self.user, self.db
+            self.guild_ids[0], make_request(), self.user, self.db
         )
         self.assertTrue(result["registered"])
         with self.assertRaises(HTTPException) as raised:
-            register_guild("900000000000000002", make_request(), self.user, self.db)
+            register_guild(self.guild_ids[1], make_request(), self.user, self.db)
         self.assertEqual(raised.exception.status_code, 403)
         self.assertEqual(PLAN_LIMITS["free"]["servers"], 1)
 
     def test_free_audit_quota_reserves_inflight_jobs(self):
-        register_guild("900000000000000001", make_request(), self.user, self.db)
+        register_guild(self.guild_ids[0], make_request(), self.user, self.db)
         jobs = []
         for _ in range(3):
             jobs.append(run_audit(
-                "900000000000000001", make_request(), self.user, self.db
+                self.guild_ids[0], make_request(), self.user, self.db
             )["job_id"])
         with self.assertRaises(HTTPException) as raised:
-            run_audit("900000000000000001", make_request(), self.user, self.db)
+            run_audit(self.guild_ids[0], make_request(), self.user, self.db)
         self.assertEqual(raised.exception.status_code, 429)
 
         # A failed or incomplete audit releases its reservation instead of consuming a use.
         settle_audit_quota(self.db, jobs[0], consume=False)
         self.db.commit()
-        run_audit("900000000000000001", make_request(), self.user, self.db)
+        run_audit(self.guild_ids[0], make_request(), self.user, self.db)
         context = plan_context(self.db, self.user_id)
         usage = get_plan_usage(self.db, self.user_id, context["period_start"])
         self.assertEqual(usage.used_audits, 0)
@@ -96,16 +97,16 @@ class PlanLimitTests(unittest.TestCase):
         self.db.commit()
         for index in range(1, 6):
             register_guild(
-                str(900000000000000000 + index), make_request(), self.user, self.db
+                self.guild_ids[index - 1], make_request(), self.user, self.db
             )
         with self.assertRaises(HTTPException) as raised:
-            register_guild("900000000000000006", make_request(), self.user, self.db)
+            register_guild(self.guild_ids[5], make_request(), self.user, self.db)
         self.assertEqual(raised.exception.status_code, 403)
 
         for _ in range(30):
-            run_audit("900000000000000001", make_request(), self.user, self.db)
+            run_audit(self.guild_ids[0], make_request(), self.user, self.db)
         with self.assertRaises(HTTPException) as raised:
-            run_audit("900000000000000001", make_request(), self.user, self.db)
+            run_audit(self.guild_ids[0], make_request(), self.user, self.db)
         self.assertEqual(raised.exception.status_code, 429)
         self.assertEqual(PLAN_LIMITS["pro"]["audits"], 30)
 
