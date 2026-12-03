@@ -25,6 +25,15 @@ class WebApplicationTests(unittest.TestCase):
         self.assertIn("서버 개요", response.text)
         self.assertIn("디스코드 연결 설정 대기 중", response.text)
 
+
+    def test_public_home_always_renders_landing_view(self):
+        with TestClient(app) as client:
+            response = client.get("/home")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("DISCORD SERVER REVIEW", response.text)
+        self.assertIn("디스코드로 계속하기", response.text)
+        self.assertNotIn('id="server-count"', response.text)
+
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
             response = client.get("/api/me")
