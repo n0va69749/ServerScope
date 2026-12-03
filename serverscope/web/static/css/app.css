@@ -274,3 +274,20 @@ button { font: inherit; }
   .server-row-actions { width:100%; margin-left:52px; }
   .server-manage-button,.server-row-actions .audit-button { flex:1; }
 }
+
+
+/* Audit quota balance and history charge labels */
+.audit-remaining { display:flex; align-items:baseline; gap:6px; margin-top:9px; }
+.audit-remaining strong { color:#e5d9ff; font-family:"DM Mono",monospace; font-size:22px; font-weight:500; letter-spacing:-1px; }
+.audit-remaining span { color:#a49caf; font-size:10px; }
+.history-main { display:flex; flex:1; flex-wrap:wrap; align-items:center; gap:5px 10px; min-width:0; }
+.history-main .history-name { flex-basis:100%; }
+.history-charge { display:inline-flex; align-items:center; width:max-content; padding:3px 7px; border:1px solid #494052; border-radius:3px; color:#bdb2ce; font-size:9px; line-height:1.3; white-space:nowrap; }
+.history-charge.charged { border-color:#67518a; color:#d1baff; background:rgba(126,94,174,.12); }
+.history-charge.not-charged { border-color:#3d554c; color:#a5c6b5; background:rgba(69,125,99,.1); }
+.history-charge.charge-unknown { color:#8e8997; }
+@media (max-width:560px) {
+  .history-row { flex-wrap:wrap; gap:9px 12px; }
+  .history-main { flex-basis:calc(100% - 70px); }
+  .history-row .history-view-button { margin-left:auto; }
+}
