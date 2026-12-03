@@ -1351,6 +1351,7 @@ body::before {
     margin: 16px -3px 0;
     padding: 0 0 9px;
   }
+  .pricing-page .side-nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .nav-link {
     position: relative;
     display: flex;
