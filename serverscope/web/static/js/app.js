@@ -148,13 +148,9 @@
     });
   }
 
-  async function loadHistory(servers) {
-    const requests = servers.filter((server) => server.bot_installed).map(async (server) => {
-      const data = await request('/api/guilds/' + encodeURIComponent(server.id) + '/audits');
-      return data.audits;
-    });
-    const groups = await Promise.all(requests);
-    const audits = groups.flat().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 8);
+  async function loadHistory() {
+    const data = await request('/api/audit-history');
+    const audits = (data.audits || []).slice(0, 8);
     counts.last.textContent = audits.length ? '기록 있음' : '기록 없음';
     if (!audits.length) {
       history.innerHTML = '<div class="empty-state">아직 저장된 검사 기록이 없습니다.</div>';
@@ -183,7 +179,7 @@
     ]);
     renderPlan(plan);
     renderServers(guildData.guilds, plan);
-    await loadHistory(guildData.guilds);
+    await loadHistory();
   }
 
   history.addEventListener('click', async (event) => {

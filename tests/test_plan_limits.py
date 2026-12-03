@@ -1,16 +1,22 @@
+import asyncio
+import json
 import unittest
 import uuid
+from dataclasses import replace
+from unittest.mock import patch
 from datetime import timedelta
 
 from fastapi import HTTPException
 from starlette.requests import Request
 
 from serverscope.web.database import Base
+from serverscope.web import main as web_main
 from serverscope.web.main import SessionLocal, engine, register_guild, run_audit
 from serverscope.web.models import (
-    GuildAccess, RegisteredGuild, User, UserPlan, WorkerGuild, WorkerState, utcnow,
+    AuditJob, AuditQuotaReservation, AuditRun, GuildAccess, PlanUsage, RegisteredGuild,
+    User, UserPlan, WorkerGuild, WorkerState, utcnow,
 )
-from serverscope.web.plans import PLAN_LIMITS, get_plan_usage, plan_context, settle_audit_quota
+from serverscope.web.plans import PLAN_LIMITS, free_period, get_plan_usage, plan_context, settle_audit_quota
 
 
 def make_request(method="POST", path="/api/test"):
@@ -27,6 +33,32 @@ def make_request(method="POST", path="/api/test"):
         "server": ("testserver", 443),
         "session": {"csrf_token": "test-csrf"},
     })
+
+
+
+def make_worker_request(path, payload):
+    raw_body = json.dumps(payload).encode("utf-8")
+    body_sent = False
+
+    async def receive():
+        nonlocal body_sent
+        if body_sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        body_sent = True
+        return {"type": "http.request", "body": raw_body, "more_body": False}
+
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "https",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "headers": [(b"authorization", b"Bearer test-worker-secret")],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 443),
+    }, receive)
 
 
 class PlanLimitTests(unittest.TestCase):
@@ -72,7 +104,7 @@ class PlanLimitTests(unittest.TestCase):
             run_audit(self.guild_ids[0], make_request(), self.user, self.db)
         self.assertEqual(raised.exception.status_code, 429)
 
-        # A failed or incomplete audit releases its reservation instead of consuming a use.
+        # A job that fails before generating a report releases its reservation.
         settle_audit_quota(self.db, jobs[0], consume=False)
         self.db.commit()
         run_audit(self.guild_ids[0], make_request(), self.user, self.db)
@@ -85,6 +117,99 @@ class PlanLimitTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(usage.used_audits, 1)
         self.assertEqual(usage.reserved_audits, 2)
+
+    def _create_processing_job(self):
+        context = plan_context(self.db, self.user_id)
+        usage = get_plan_usage(self.db, self.user_id, context["period_start"], create=True)
+        usage.reserved_audits += 1
+        job_id = str(uuid.uuid4())
+        self.db.add(AuditJob(
+            id=job_id, user_id=self.user_id, guild_id=self.guild_ids[0], status="processing"
+        ))
+        self.db.flush()
+        self.db.add(AuditQuotaReservation(
+            job_id=job_id, user_id=self.user_id,
+            period_start=context["period_start"], status="reserved",
+        ))
+        self.db.commit()
+        return job_id, usage
+
+    def test_partial_report_completion_consumes_one_audit(self):
+        job_id, usage = self._create_processing_job()
+        report = {
+            "guild_id": self.guild_ids[0],
+            "guild_name": "Partial test server",
+            "score": None,
+            "collection_complete": False,
+            "collection_notes": ["일부 채널을 확인할 수 없습니다."],
+            "findings": [],
+        }
+        request = make_worker_request(
+            f"/internal/worker/jobs/{job_id}/complete", {"report": report}
+        )
+        with patch.object(
+            web_main, "settings",
+            replace(web_main.settings, bot_api_secret="test-worker-secret"),
+        ):
+            result = asyncio.run(web_main.worker_complete(job_id, request, self.db))
+
+        self.assertEqual(result["status"], "completed")
+        self.db.refresh(usage)
+        reservation = self.db.get(AuditQuotaReservation, job_id)
+        saved = self.db.get(AuditRun, job_id)
+        self.assertEqual(reservation.status, "consumed")
+        self.assertEqual(usage.used_audits, 1)
+        self.assertEqual(usage.reserved_audits, 0)
+        self.assertIsNotNone(saved)
+        self.assertFalse(json.loads(saved.result_json)["collection_complete"])
+
+    def test_worker_failure_without_report_releases_reservation(self):
+        job_id, usage = self._create_processing_job()
+        request = make_worker_request(
+            f"/internal/worker/jobs/{job_id}/complete", {"error": "worker test failure"}
+        )
+        with patch.object(
+            web_main, "settings",
+            replace(web_main.settings, bot_api_secret="test-worker-secret"),
+        ):
+            result = asyncio.run(web_main.worker_complete(job_id, request, self.db))
+
+        self.assertEqual(result["status"], "failed")
+        self.db.refresh(usage)
+        reservation = self.db.get(AuditQuotaReservation, job_id)
+        self.assertEqual(reservation.status, "released")
+        self.assertEqual(usage.used_audits, 0)
+        self.assertEqual(usage.reserved_audits, 0)
+
+    def test_account_history_includes_saved_reports_when_worker_is_offline(self):
+        now = utcnow()
+        run_ids = []
+        for index in range(4):
+            run_id = str(uuid.uuid4())
+            run_ids.append(run_id)
+            report = {
+                "guild_id": self.guild_ids[index],
+                "guild_name": f"History test {index}",
+                "score": 90 - index,
+                "findings": [],
+            }
+            self.db.add(AuditRun(
+                id=run_id,
+                user_id=self.user_id,
+                guild_id=self.guild_ids[index],
+                guild_name=f"History test {index}",
+                score=90 - index,
+                result_json=json.dumps(report, ensure_ascii=False),
+                created_at=now - timedelta(hours=4 - index),
+            ))
+        state = self.db.get(WorkerState, "primary")
+        state.last_seen_at = now - timedelta(minutes=5)
+        self.db.commit()
+
+        result = web_main.account_audit_history(self.user, self.db)
+        self.assertEqual([item["id"] for item in result["audits"]], list(reversed(run_ids[1:])))
+        detail = web_main.get_audit(run_ids[-1], self.user, self.db)
+        self.assertEqual(detail["report"]["guild_name"], "History test 3")
 
     def test_pro_server_and_audit_limits(self):
         now = utcnow()
