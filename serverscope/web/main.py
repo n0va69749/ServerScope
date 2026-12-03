@@ -34,7 +34,7 @@ engine, SessionLocal = build_database(settings.database_url)
 app = FastAPI(title="ServerScope", docs_url=None, redoc_url=None)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=settings.session_secret or "development-only-change-this-secret-please",
+    secret_key=settings.session_secret or secrets.token_urlsafe(48),
     session_cookie="serverscope_session",
     max_age=60 * 60 * 24 * 7,
     same_site="lax",
@@ -46,6 +46,8 @@ templates = Jinja2Templates(directory=ROOT / "templates")
 
 @app.on_event("startup")
 def create_tables() -> None:
+    if settings.cookie_secure and len(settings.session_secret) < 32:
+        raise RuntimeError("운영 환경에서는 32자 이상의 SESSION_SECRET 설정이 필요합니다.")
     Base.metadata.create_all(bind=engine)
 
 
@@ -160,6 +162,14 @@ def _guild_access(db: Session, user: User, guild_id: str) -> GuildAccess:
     )
     if access is None:
         raise HTTPException(status_code=404, detail="관리 권한이 있는 서버를 찾을 수 없습니다.")
+    refreshed_at = access.updated_at
+    if refreshed_at.tzinfo is None:
+        refreshed_at = refreshed_at.replace(tzinfo=timezone.utc)
+    if (utcnow() - refreshed_at).total_seconds() > 15 * 60:
+        raise HTTPException(
+            status_code=403,
+            detail="Discord 서버 관리 권한 정보가 오래되었습니다. 다시 로그인하여 권한을 갱신해 주세요.",
+        )
     return access
 
 
