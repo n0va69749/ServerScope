@@ -1,0 +1,165 @@
+(() => {
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const list = document.getElementById('server-list');
+  const history = document.getElementById('history-panel');
+  const toastRegion = document.getElementById('toast-region');
+  const counts = {
+    servers: document.getElementById('server-count'),
+    connected: document.getElementById('connected-count'),
+    last: document.getElementById('last-audit')
+  };
+
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+
+  async function request(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrf;
+    const response = await fetch(url, { credentials: 'same-origin', ...options, headers });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.detail || '요청을 처리하지 못했습니다.');
+    return body;
+  }
+
+  function toast(message) {
+    const node = document.createElement('div');
+    node.className = 'toast';
+    node.textContent = message;
+    toastRegion.append(node);
+    window.setTimeout(() => node.remove(), 4200);
+  }
+
+  function renderServers(servers) {
+    counts.servers.textContent = servers.length;
+    counts.connected.textContent = servers.filter((server) => server.bot_installed).length;
+    document.getElementById('server-meta').textContent = servers.length + '개 서버';
+    if (!servers.length) {
+      list.innerHTML = '<div class="empty-state">관리 권한이 확인된 서버가 없습니다. Discord 계정의 서버 권한을 확인해 주세요.</div>';
+      return;
+    }
+    list.innerHTML = servers.map((server) => {
+      const initial = escapeHtml(server.name.slice(0, 1).toUpperCase());
+      const avatar = server.icon ? '<img src="' + escapeHtml(server.icon) + '" alt="">' : initial;
+      const status = server.bot_installed
+        ? '<span class="status-dot"></span> 연결됨'
+        : '<span class="status-dot offline"></span> 봇 미설치';
+      return '<article class="server-row">' +
+        '<div class="server-avatar">' + avatar + '</div>' +
+        '<div class="server-info"><div class="server-name">' + escapeHtml(server.name) + '</div>' +
+        '<div class="server-sub">' + (server.owner ? '서버 소유자' : '관리 권한 보유') + '</div></div>' +
+        '<div class="server-status">' + status + '</div>' +
+        '<button class="audit-button" data-audit="' + escapeHtml(server.id) + '" ' +
+        (server.bot_installed ? '' : 'disabled') + '>검사 실행</button></article>';
+    }).join('');
+  }
+
+  function severityLabel(value) {
+    return ({ critical: '치명적', high: '높음', medium: '보통', low: '낮음', info: '정보' })[value] || value;
+  }
+
+  function showReport(report) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'report-backdrop';
+    const score = report.score === null ? '—' : report.score;
+    const countItems = [
+      ['critical', '치명적'], ['high', '높음'], ['medium', '보통'], ['low', '낮음'], ['info', '정보']
+    ];
+    const countMarkup = countItems.map(([key, label]) =>
+      '<span class="count-pill">' + label + ' ' + Number(report.counts?.[key] || 0) + '</span>'
+    ).join('');
+    const partial = report.collection_complete ? '' :
+      '<div class="partial-note">검사 범위가 완전하지 않습니다. 점수는 산출하지 않았습니다.<br>' +
+      (report.collection_notes || []).map(escapeHtml).join('<br>') + '</div>';
+    const findings = (report.findings || []).map((item) =>
+      '<article class="finding"><div class="finding-title">' + escapeHtml(item.title) +
+      ' <span class="finding-severity">' + severityLabel(item.severity) + '</span></div>' +
+      '<p>' + escapeHtml(item.description) + '</p>' +
+      '<p class="recommendation">권장 조치 · ' + escapeHtml(item.recommendation) + '</p></article>'
+    ).join('');
+    backdrop.innerHTML = '<section class="report-dialog" role="dialog" aria-modal="true" aria-label="검사 결과">' +
+      '<header class="report-head"><h3>' + escapeHtml(report.guild_name) +
+      ' · 검사 결과</h3><button class="report-close" aria-label="닫기">×</button></header>' +
+      '<div class="report-body">' + partial +
+      '<div class="report-score">' + score + '<small>' +
+      (report.score === null ? '점수 미산출' : '/ 100 · 설정 상태 지표') + '</small></div>' +
+      '<div class="report-counts">' + countMarkup + '</div>' +
+      '<div class="section-meta">역할 ' + report.scanned_roles + '개 · 채널 ' + report.scanned_channels +
+      '개 · 제외 ' + report.skipped_channels + '개 · 규칙 ' + escapeHtml(report.scoring_version) + '</div>' +
+      (findings || '<div class="empty-state">발견된 항목이 없습니다.</div>') +
+      '</div></section>';
+    document.body.append(backdrop);
+    const close = () => backdrop.remove();
+    backdrop.querySelector('.report-close').addEventListener('click', close);
+    backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+    document.addEventListener('keydown', function onKey(event) {
+      if (event.key === 'Escape') {
+        close();
+        document.removeEventListener('keydown', onKey);
+      }
+    });
+  }
+
+  async function loadHistory(servers) {
+    const requests = servers.filter((server) => server.bot_installed).map(async (server) => {
+      const data = await request('/api/guilds/' + encodeURIComponent(server.id) + '/audits');
+      return data.audits;
+    });
+    const groups = await Promise.all(requests);
+    const audits = groups.flat().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 8);
+    counts.last.textContent = audits.length ? '기록 있음' : '기록 없음';
+    if (!audits.length) {
+      history.innerHTML = '<div class="empty-state">아직 저장된 검사 기록이 없습니다.</div>';
+      return;
+    }
+    history.innerHTML = audits.map((audit) =>
+      '<div class="history-row"><div class="history-name">' + escapeHtml(audit.guild_name) +
+      '</div><div class="history-date">' + new Date(audit.created_at).toLocaleString('ko-KR') +
+      '</div><div class="history-score">' + (audit.score === null ? '—' : audit.score + '/100') +
+      '</div></div>'
+    ).join('');
+  }
+
+  list.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-audit]');
+    if (!button) return;
+    const guildId = button.dataset.audit;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = '검사 중…';
+    try {
+      const result = await request('/api/guilds/' + encodeURIComponent(guildId) + '/audit', { method: 'POST' });
+      showReport(result.report);
+      toast('검사 결과를 저장했습니다.');
+      const servers = await request('/api/guilds');
+      await loadHistory(servers.guilds);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
+  });
+
+  async function init() {
+    try {
+      const data = await request('/api/guilds');
+      renderServers(data.guilds);
+      await loadHistory(data.guilds);
+    } catch (error) {
+      list.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>';
+      toast(error.message);
+    }
+  }
+  init();
+
+  const logout = document.getElementById('logout-form');
+  logout?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    fetch('/auth/logout', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': csrf },
+      credentials: 'same-origin'
+    }).then(() => { window.location.href = '/'; });
+  });
+})();
