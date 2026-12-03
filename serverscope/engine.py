@@ -2,10 +2,18 @@ from __future__ import annotations
 
 from collections import Counter
 
-from .models import AuditFinding, AuditReport, AuditSnapshot, ChannelSnapshot, RoleSnapshot, Severity
+from .models import AuditFinding, AuditReport, AuditSnapshot, ChannelSnapshot, OverwriteSnapshot, RoleSnapshot, Severity
 from .scoring import calculate_score
 
 SCORING_VERSION = "1.3"
+CHANNEL_MEMBER_HIGH_RISK_BY_KIND = {
+    "base": frozenset({
+        "manage_channels", "manage_roles", "manage_webhooks",
+        "manage_messages", "mention_everyone",
+    }),
+    "text": frozenset({"manage_threads", "pin_messages"}),
+    "voice": frozenset({"mute_members", "deafen_members", "move_members"}),
+}
 HIGH_RISK_PERMISSIONS = frozenset({
     "administrator", "manage_guild", "manage_roles", "manage_channels",
     "ban_members", "kick_members", "moderate_members", "manage_webhooks",
@@ -32,6 +40,11 @@ PERMISSION_LABELS = {
     "manage_messages": "메시지 관리",
     "view_audit_log": "감사 로그 보기",
     "mention_everyone": "@everyone 및 @here 멘션",
+    "manage_threads": "스레드 관리",
+    "pin_messages": "메시지 고정",
+    "mute_members": "멤버 음소거",
+    "deafen_members": "멤버 헤드셋 해제",
+    "move_members": "음성 채널 멤버 이동",
 }
 
 
@@ -148,19 +161,16 @@ class AuditEngine:
                     ))
 
     def _check_member_channel_overwrite(
-        self, channel: ChannelSnapshot, overwrite, findings: list[AuditFinding]
+        self, channel: ChannelSnapshot, overwrite: OverwriteSnapshot, findings: list[AuditFinding]
     ) -> None:
         # Only flags that Discord documents as applicable to channel overwrites
         # are considered. Administrator and guild-wide permissions are excluded.
-        channel_permissions = {
-            "manage_channels", "manage_roles", "manage_webhooks",
-            "manage_messages", "mention_everyone",
-        }
         kind = channel.kind.casefold()
+        channel_permissions = set(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["base"])
         if kind in {"text", "news", "forum", "media", "category"}:
-            channel_permissions.update({"manage_threads", "pin_messages"})
+            channel_permissions.update(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["text"])
         if kind in {"voice", "stage_voice", "category"}:
-            channel_permissions.update({"mute_members", "deafen_members", "move_members"})
+            channel_permissions.update(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["voice"])
 
         elevated = sorted(overwrite.allow & channel_permissions)
         if not elevated:
