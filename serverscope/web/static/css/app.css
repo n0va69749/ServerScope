@@ -15,7 +15,7 @@ html { scroll-behavior: smooth; }
 body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); font-family: "Manrope", "Noto Sans KR", sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; }
-.app-shell { min-height: 100vh; }
+.app-shell { position: relative; z-index: 1; min-height: 100vh; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; flex-direction: column; width: 236px; padding: 27px 18px 19px; background: #141419; border-right: 1px solid var(--line-soft); }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px; color: #f5f3fa; font-size: 17px; font-weight: 800; letter-spacing: -.8px; }
 .brand-light { color: #a5a1af; font-weight: 500; }
@@ -382,7 +382,7 @@ body {
 }
 body::before {
   position: fixed;
-  z-index: -1;
+  z-index: 0;
   inset: 0;
   pointer-events: none;
   content: "";
@@ -666,8 +666,8 @@ body::before {
   backdrop-filter: blur(12px);
 }
 .art-tag b { color: var(--green); }
-.tag-top { animation: ss-float 7s ease-in-out infinite; }
-.tag-bottom { animation: ss-float 7s ease-in-out -3.5s infinite; }
+.tag-top { animation: ss-float-tag 7s ease-in-out infinite; }
+.tag-bottom { animation: ss-float-tag 7s ease-in-out -3.5s infinite; }
 .summary-grid { gap: 14px; }
 .summary-card {
   position: relative;
@@ -995,6 +995,10 @@ body::before {
 @keyframes ss-orbit {
   from { transform: translate(-50%,-50%) rotate(0deg); }
   to { transform: translate(-50%,-50%) rotate(360deg); }
+}
+@keyframes ss-float-tag {
+  0%,100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
 }
 @keyframes ss-float {
   0%,100% { transform: translate(-50%,-50%) rotate(-7deg) translateY(0); }
