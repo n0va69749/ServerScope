@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-ui">
 </head>
-<body>
+<body class="pricing-page">
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="ServerScope 홈">
@@ -45,15 +45,15 @@
           <div>
             <div class="eyebrow">PLANS &amp; PRICING</div>
             <h1>요금제</h1>
-            <p class="page-description">서버 규모와 운영 방식에 맞는 플랜을 선택하세요.</p>
+            <p class="page-description">현재 관리 중인 서버 수와 월간 검사 빈도에 맞춰 선택해 주세요.</p>
           </div>
           <div class="heading-date">월간 · 연간 구독 선택</div>
         </div>
         <section class="pricing-grid public-pricing-grid">
           <article class="pricing-card">
-            <div class="pricing-card-top"><div><div class="pricing-name">FREE</div><div class="pricing-caption">개인 및 소규모 서버 운영자</div></div><span class="plan-tag">무료</span></div>
+            <div class="pricing-card-top"><div><div class="pricing-name">FREE</div><div class="pricing-caption">기본 기능부터 확인하려는 운영자</div></div><span class="plan-tag">무료</span></div>
             <div class="pricing-price">₩0 <small>/ 월</small></div>
-            <div class="pricing-summary">ServerScope의 기본 진단 기능을 시작해 보세요.</div>
+            <div class="pricing-summary">기본 진단으로 서버 설정을 확인해 보세요.</div>
             <div class="pricing-divider"></div>
             <ul class="pricing-features">
               <li><b>서버 등록 1개</b></li><li><b>월 검사 3회</b> · 계정 전체 합산</li>
@@ -62,7 +62,7 @@
             <a class="pricing-action" href="/auth/login">무료로 시작하기 <span>↗</span></a>
           </article>
           <article class="pricing-card pricing-card-pro">
-            <div class="pricing-card-top"><div><div class="pricing-name">PRO</div><div class="pricing-caption">여러 서버를 관리하는 운영자</div></div><span class="plan-tag plan-tag-pro">PRO</span></div>
+            <div class="pricing-card-top"><div><div class="pricing-name">PRO</div><div class="pricing-caption">여러 서버를 꾸준히 관리하는 운영자</div></div><span class="plan-tag plan-tag-pro">PRO</span></div>
             <div class="pricing-period-switch" role="group" aria-label="구독 기간 선택">
               <button class="pricing-period-button active" type="button" data-period="monthly" aria-pressed="true">월간</button>
               <button class="pricing-period-button" type="button" data-period="yearly" aria-pressed="false">연간</button>
@@ -70,7 +70,7 @@
             <div class="pricing-price"><span id="pro-price">₩4,900</span> <small id="pro-period">/ 월</small></div>
             <div class="pricing-billing-detail" id="pro-billing-detail" aria-live="polite">매월 결제</div>
             <div class="pricing-discount" id="pro-discount" hidden>월간 결제 대비 약 40% 할인 · 연 ₩23,800 절약</div>
-            <div class="pricing-summary">여러 서버의 상태와 검사 이력을 한곳에서 관리하세요.</div>
+            <div class="pricing-summary">여러 서버의 검사 결과와 주요 설정을 한곳에서 관리하세요.</div>
             <div class="pricing-divider"></div>
             <ul class="pricing-features">
               <li><b>서버 등록 최대 5개</b></li><li><b>월 검사 30회</b> · 계정 전체 합산</li>
