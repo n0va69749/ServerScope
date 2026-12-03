@@ -209,6 +209,21 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     )
 
 
+@app.get("/home", response_class=HTMLResponse)
+def public_home(request: Request):
+    # Always render the public landing view, even when a Discord session exists.
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "user": None,
+            "csrf": csrf_token(request),
+            "oauth_ready": settings.oauth_ready,
+            "bot_invite_url": bot_invite_url(),
+        },
+    )
+
+
 @app.get("/pricing", response_class=HTMLResponse)
 def pricing(request: Request):
     user_id = request.session.get("user_id")
