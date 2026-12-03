@@ -240,3 +240,37 @@ button { font: inherit; }
   *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
   .reveal { opacity:1; transform:none; }
 }
+
+
+/* Account plan usage and server registration */
+.plan-usage-panel { margin:22px 0 30px; padding:20px 21px; border:1px solid #373341; border-radius:7px; background:linear-gradient(130deg,rgba(119,92,164,.11),rgba(20,19,25,.96) 55%); }
+.plan-usage-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:19px; }
+.plan-usage-heading h2 { margin:5px 0 0; font-size:16px; letter-spacing:-.4px; }
+.plan-manage-link { color:#b7a0e5; font-size:10px; font-weight:600; white-space:nowrap; }
+.plan-manage-link:hover { color:#e4d8fa; }
+.plan-usage-grid { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+.plan-usage-label { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#aaa5b2; font-size:10px; }
+.plan-usage-label strong { color:#eeeaf5; font-family:"DM Mono",monospace; font-size:11px; font-weight:500; }
+.usage-track { height:6px; margin-top:10px; overflow:hidden; border-radius:20px; background:#2b2832; }
+.usage-track span { display:block; width:0; height:100%; border-radius:20px; background:linear-gradient(90deg,#8065b7,#b49bdf); transition:width .45s ease; }
+.plan-usage-foot,.plan-period-note { margin-top:8px; color:#777381; font-size:9px; line-height:1.6; }
+.plan-period-note { margin-top:14px; padding-top:12px; border-top:1px solid #302d38; }
+.server-row-actions { display:flex; align-items:center; gap:7px; margin-left:auto; }
+.server-manage-button { min-height:32px; padding:0 10px; border:1px solid #46404f; border-radius:4px; background:#1c1a22; color:#aaa4b4; font-size:10px; cursor:pointer; white-space:nowrap; }
+.server-manage-button:hover:not(:disabled) { border-color:#8065b7; color:#e1d7f5; background:#262130; }
+.server-manage-button:disabled { opacity:.4; cursor:not-allowed; }
+.server-status .status-dot.pending { background:#b58a54; box-shadow:0 0 8px rgba(181,138,84,.35); }
+.audit-button:disabled { opacity:.4; }
+@media (max-width:760px) {
+  .server-row { flex-wrap:wrap; }
+  .server-info { min-width:calc(100% - 65px); }
+  .server-status { margin-left:52px; }
+  .server-row-actions { margin-left:auto; }
+}
+@media (max-width:520px) {
+  .plan-usage-panel { padding:16px 14px; }
+  .plan-usage-grid { grid-template-columns:1fr; gap:16px; }
+  .plan-usage-heading { align-items:flex-start; }
+  .server-row-actions { width:100%; margin-left:52px; }
+  .server-manage-button,.server-row-actions .audit-button { flex:1; }
+}

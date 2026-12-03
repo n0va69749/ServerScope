@@ -8,6 +8,7 @@
     connected: document.getElementById('connected-count'),
     last: document.getElementById('last-audit')
   };
+  let currentPlan = null;
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -30,7 +31,37 @@
     window.setTimeout(() => node.remove(), 4200);
   }
 
-  function renderServers(servers) {
+  function formatDate(value) {
+    return new Date(value).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+
+  function renderPlan(plan) {
+    currentPlan = plan;
+    const limits = plan.limits;
+    const usage = plan.usage;
+    const serverPercent = Math.min(100, usage.eligible_servers / limits.servers * 100);
+    const auditTotal = usage.audits_used + usage.audits_reserved;
+    const auditPercent = Math.min(100, auditTotal / limits.audits * 100);
+
+    document.getElementById('plan-title').textContent =
+      plan.plan_name + ' 요금제 이용 중';
+    document.getElementById('server-usage').textContent =
+      usage.registered_servers + ' / ' + limits.servers;
+    document.getElementById('server-usage-bar').style.width = serverPercent + '%';
+    document.getElementById('server-usage-foot').textContent =
+      '서버 ' + Math.max(0, limits.servers - usage.registered_servers) + '개 더 등록 가능';
+    document.getElementById('audit-usage').textContent =
+      auditTotal + ' / ' + limits.audits;
+    document.getElementById('audit-usage-bar').style.width = auditPercent + '%';
+    document.getElementById('audit-usage-foot').textContent =
+      usage.audits_used + '회 완료 · ' + usage.audits_reserved + '회 진행 또는 대기 중 · ' +
+      usage.audits_remaining + '회 남음';
+    document.getElementById('plan-period-note').textContent =
+      '이용 기간: ' + formatDate(plan.period.start) + ' ~ ' + formatDate(plan.period.end) +
+      ' · 검사가 정상 완료된 경우에만 횟수가 차감됩니다.';
+  }
+
+  function renderServers(servers, plan) {
     counts.servers.textContent = servers.length;
     counts.connected.textContent = servers.filter((server) => server.bot_installed).length;
     document.getElementById('server-meta').textContent = servers.length + '개 서버';
@@ -38,19 +69,30 @@
       list.innerHTML = '<div class="empty-state">관리 권한이 확인된 서버가 없습니다. 디스코드 계정의 서버 권한을 확인해 주세요.</div>';
       return;
     }
+    const canRegister = plan.usage.registered_servers < plan.limits.servers;
     list.innerHTML = servers.map((server) => {
       const initial = escapeHtml(server.name.slice(0, 1).toUpperCase());
       const avatar = server.icon ? '<img src="' + escapeHtml(server.icon) + '" alt="">' : initial;
-      const status = server.bot_installed
-        ? '<span class="status-dot"></span> 연결됨'
-        : '<span class="status-dot offline"></span> 봇 미설치';
+      const status = !server.bot_installed
+        ? '<span class="status-dot offline"></span> 봇 미설치'
+        : server.registered && !server.plan_eligible
+          ? '<span class="status-dot pending"></span> 요금제 한도 초과'
+          : server.registered
+            ? '<span class="status-dot"></span> 등록됨'
+            : '<span class="status-dot pending"></span> 등록 필요';
+      const registerAction = server.registered
+        ? '<button class="server-manage-button" data-unregister="' + escapeHtml(server.id) + '">등록 해제</button>'
+        : '<button class="server-manage-button" data-register="' + escapeHtml(server.id) + '" ' +
+          (!server.bot_installed || !canRegister ? 'disabled' : '') + '>' +
+          (!server.bot_installed ? '봇 설치 필요' : canRegister ? '서버 등록' : '등록 한도 초과') + '</button>';
+      const auditAction = '<button class="audit-button" data-audit="' + escapeHtml(server.id) + '" ' +
+        (!server.bot_installed || !server.registered || !server.plan_eligible ? 'disabled' : '') + '>검사 실행</button>';
       return '<article class="server-row">' +
         '<div class="server-avatar">' + avatar + '</div>' +
         '<div class="server-info"><div class="server-name">' + escapeHtml(server.name) + '</div>' +
         '<div class="server-sub">' + (server.owner ? '서버 소유자' : '관리 권한 보유') + '</div></div>' +
         '<div class="server-status">' + status + '</div>' +
-        '<button class="audit-button" data-audit="' + escapeHtml(server.id) + '" ' +
-        (server.bot_installed ? '' : 'disabled') + '>검사 실행</button></article>';
+        '<div class="server-row-actions">' + registerAction + auditAction + '</div></article>';
     }).join('');
   }
 
@@ -127,6 +169,16 @@
     ).join('');
   }
 
+  async function refreshDashboard() {
+    const [guildData, plan] = await Promise.all([
+      request('/api/guilds'),
+      request('/api/plan')
+    ]);
+    renderPlan(plan);
+    renderServers(guildData.guilds, plan);
+    await loadHistory(guildData.guilds);
+  }
+
   history.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-audit-result]');
     if (!button) return;
@@ -143,6 +195,32 @@
   });
 
   list.addEventListener('click', async (event) => {
+    const registerButton = event.target.closest('[data-register]');
+    const unregisterButton = event.target.closest('[data-unregister]');
+    if (registerButton || unregisterButton) {
+      const button = registerButton || unregisterButton;
+      const guildId = registerButton ? registerButton.dataset.register : unregisterButton.dataset.unregister;
+      button.disabled = true;
+      try {
+        if (registerButton) {
+          await request('/api/guilds/' + encodeURIComponent(guildId) + '/register', { method: 'POST' });
+          toast('서버를 등록했습니다.');
+        } else {
+          if (!window.confirm('이 서버의 등록을 해제할까? 검사 기록은 삭제되지 않아.')) {
+            button.disabled = false;
+            return;
+          }
+          await request('/api/guilds/' + encodeURIComponent(guildId) + '/register', { method: 'DELETE' });
+          toast('서버 등록을 해제했습니다.');
+        }
+        await refreshDashboard();
+      } catch (error) {
+        toast(error.message);
+        button.disabled = false;
+      }
+      return;
+    }
+
     const button = event.target.closest('[data-audit]');
     if (!button) return;
     const guildId = button.dataset.audit;
@@ -168,11 +246,11 @@
       }
       if (!result) throw new Error('검사 응답이 지연되고 있습니다. 잠시 후 검사 기록을 새로고침해 주세요.');
       showReport(result.report);
-      toast('검사 결과를 저장했습니다.');
-      const servers = await request('/api/guilds');
-      await loadHistory(servers.guilds);
+      toast(result.report.collection_complete ? '검사 결과를 저장했습니다.' : '부분 검사 결과를 저장했습니다. 검사 횟수는 차감되지 않았습니다.');
+      await refreshDashboard();
     } catch (error) {
       toast(error.message);
+      try { await refreshDashboard(); } catch (_) {}
     } finally {
       button.disabled = false;
       button.textContent = label;
@@ -181,9 +259,7 @@
 
   async function init() {
     try {
-      const data = await request('/api/guilds');
-      renderServers(data.guilds);
-      await loadHistory(data.guilds);
+      await refreshDashboard();
     } catch (error) {
       list.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>';
       toast(error.message);
@@ -192,7 +268,7 @@
   init();
 
   const revealTargets = document.querySelectorAll(
-    '.page-heading, .summary-card, .content-section, .server-row, .welcome-panel'
+    '.page-heading, .summary-card, .content-section, .server-row, .welcome-panel, .plan-usage-panel'
   );
   revealTargets.forEach((element) => element.classList.add('reveal'));
   if ('IntersectionObserver' in window) {

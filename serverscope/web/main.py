@@ -21,7 +21,11 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import Settings
 from .database import Base, build_database
 from .discord_api import MANAGE_GUILD, ADMINISTRATOR
-from .models import AuditJob, AuditRun, GuildAccess, User, WorkerGuild, WorkerState, utcnow
+from .models import (
+    AuditJob, AuditQuotaReservation, AuditRun, GuildAccess, PlanUsage,
+    RegisteredGuild, User, UserPlan, WorkerGuild, WorkerState, utcnow,
+)
+from .plans import PLAN_LIMITS, ensure_user_plan, get_plan_usage, plan_context, settle_audit_quota
 
 ROOT = Path(__file__).resolve().parent
 settings = Settings.from_env()
@@ -98,6 +102,65 @@ def _worker_online(db: Session) -> bool:
     if last_seen.tzinfo is None:
         last_seen = last_seen.replace(tzinfo=timezone.utc)
     return (utcnow() - last_seen).total_seconds() <= 30
+
+
+def _user_plan_snapshot(db: Session, user: User) -> dict:
+    context = plan_context(db, user.discord_id)
+    limits = PLAN_LIMITS[context["plan"]]
+    usage = get_plan_usage(db, user.discord_id, context["period_start"])
+    registered = db.scalars(
+        select(RegisteredGuild.guild_id).where(RegisteredGuild.user_id == user.discord_id)
+    ).all()
+    used = usage.used_audits if usage else 0
+    reserved = usage.reserved_audits if usage else 0
+    return {
+        "plan": context["plan"],
+        "plan_name": "PRO" if context["plan"] == "pro" else "FREE",
+        "billing_interval": context["billing_interval"],
+        "limits": {
+            "servers": limits["servers"],
+            "audits": limits["audits"],
+            "history_limit": limits["history_limit"],
+            "history_days": limits["history_days"],
+        },
+        "usage": {
+            "registered_servers": len(registered),
+            "eligible_servers": min(len(registered), limits["servers"]),
+            "servers_over_limit": max(0, len(registered) - limits["servers"]),
+            "audits_used": used,
+            "audits_reserved": reserved,
+            "audits_remaining": max(0, limits["audits"] - used - reserved),
+        },
+        "period": {
+            "start": context["period_start"].isoformat(),
+            "end": context["period_end"].isoformat(),
+        },
+    }
+
+
+def _history_scope(db: Session, user: User) -> tuple[str, datetime | None, list[str]]:
+    context = plan_context(db, user.discord_id)
+    if context["plan"] == "pro":
+        return "pro", utcnow() - timedelta(days=90), []
+    ids = db.scalars(
+        select(AuditRun.id)
+        .where(AuditRun.user_id == user.discord_id)
+        .order_by(AuditRun.created_at.desc())
+        .limit(3)
+    ).all()
+    return "free", None, list(ids)
+
+
+def _guild_access(db: Session, user: User, guild_id: str) -> GuildAccess:
+    access = db.scalar(
+        select(GuildAccess).where(
+            GuildAccess.user_id == user.discord_id,
+            GuildAccess.guild_id == guild_id,
+        )
+    )
+    if access is None:
+        raise HTTPException(status_code=404, detail="관리 권한이 있는 서버를 찾을 수 없습니다.")
+    return access
 
 
 def oauth_url(state: str) -> str:
@@ -224,16 +287,11 @@ def api_me(user: User = Depends(current_user)):
     return {"id": user.discord_id, "username": user.global_name or user.username, "avatar": avatar_url}
 
 
-def _guild_access(db: Session, user: User, guild_id: str) -> GuildAccess:
-    access = db.scalar(
-        select(GuildAccess).where(
-            GuildAccess.user_id == user.discord_id,
-            GuildAccess.guild_id == guild_id,
-        )
-    )
-    if access is None:
-        raise HTTPException(status_code=404, detail="관리 권한이 있는 서버를 찾을 수 없습니다.")
-    return access
+@app.get("/api/plan")
+def api_plan(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    snapshot = _user_plan_snapshot(db, user)
+    db.commit()
+    return snapshot
 
 
 @app.get("/api/guilds")
@@ -245,6 +303,16 @@ def api_guilds(user: User = Depends(current_user), db: Session = Depends(get_db)
     installed_ids = set()
     if online:
         installed_ids = set(db.scalars(select(WorkerGuild.guild_id)).all())
+    plan_record = db.get(UserPlan, user.discord_id)
+    effective_plan = plan_context(db, user.discord_id)["plan"] if plan_record else "free"
+    server_limit = PLAN_LIMITS[effective_plan]["servers"]
+    registered_rows = db.scalars(
+        select(RegisteredGuild)
+        .where(RegisteredGuild.user_id == user.discord_id)
+        .order_by(RegisteredGuild.registered_at.asc(), RegisteredGuild.id.asc())
+    ).all()
+    registered_ids = {row.guild_id for row in registered_rows}
+    eligible_ids = {row.guild_id for row in registered_rows[:server_limit]}
     return {
         "guilds": [
             {
@@ -256,11 +324,72 @@ def api_guilds(user: User = Depends(current_user), db: Session = Depends(get_db)
                 ),
                 "owner": guild.owner,
                 "bot_installed": online and guild.guild_id in installed_ids,
+                "registered": guild.guild_id in registered_ids,
+                "plan_eligible": guild.guild_id in eligible_ids,
             }
             for guild in guilds
         ],
         "worker_online": online,
     }
+
+
+@app.post("/api/guilds/{guild_id}/register")
+def register_guild(
+    guild_id: str,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    access = _guild_access(db, user, guild_id)
+    db.scalar(select(User).where(User.discord_id == user.discord_id).with_for_update())
+    existing = db.scalar(select(RegisteredGuild).where(
+        RegisteredGuild.user_id == user.discord_id,
+        RegisteredGuild.guild_id == guild_id,
+    ))
+    if existing:
+        return {"ok": True, "registered": True}
+    if not _worker_online(db):
+        raise HTTPException(status_code=503, detail="CoreLab 봇 연결을 확인한 뒤 서버를 등록해 주세요.")
+    if db.get(WorkerGuild, guild_id) is None:
+        raise HTTPException(status_code=409, detail="이 서버에 ServerScope 봇이 설치되어 있지 않습니다.")
+    context = plan_context(db, user.discord_id)
+    limit = PLAN_LIMITS[context["plan"]]["servers"]
+    registered_count = len(db.scalars(select(RegisteredGuild.guild_id).where(
+        RegisteredGuild.user_id == user.discord_id
+    )).all())
+    if registered_count >= limit:
+        raise HTTPException(
+            status_code=403,
+            detail=f"{'FREE' if context['plan'] == 'free' else 'PRO'} 요금제는 서버를 최대 {limit}개까지 등록할 수 있습니다. 요금제를 확인해 주세요.",
+        )
+    db.add(RegisteredGuild(
+        user_id=user.discord_id,
+        guild_id=guild_id,
+        name=access.name,
+        registered_at=utcnow(),
+    ))
+    db.commit()
+    return {"ok": True, "registered": True}
+
+
+@app.delete("/api/guilds/{guild_id}/register")
+def unregister_guild(
+    guild_id: str,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    registered = db.scalar(select(RegisteredGuild).where(
+        RegisteredGuild.user_id == user.discord_id,
+        RegisteredGuild.guild_id == guild_id,
+    ))
+    if registered is None:
+        raise HTTPException(status_code=404, detail="등록된 서버를 찾을 수 없습니다.")
+    db.delete(registered)
+    db.commit()
+    return {"ok": True, "registered": False}
 
 
 @app.post("/internal/worker/poll")
@@ -346,6 +475,7 @@ async def worker_complete(job_id: str, request: Request, db: Session = Depends(g
         job.status = "failed"
         job.error = str(error)[:500]
         job.updated_at = utcnow()
+        settle_audit_quota(db, job.id, consume=False)
         db.commit()
         return {"ok": True, "status": "failed"}
 
@@ -369,6 +499,8 @@ async def worker_complete(job_id: str, request: Request, db: Session = Depends(g
         score=score,
         result_json=job.result_json,
     ))
+    # Only a complete collection consumes an audit. Partial reports remain visible but release the reservation.
+    settle_audit_quota(db, job.id, consume=report.get("collection_complete") is True)
     db.commit()
     return {"ok": True, "status": "completed"}
 
@@ -382,11 +514,47 @@ def run_audit(
 ):
     require_csrf(request)
     _guild_access(db, user, guild_id)
+    registered = db.scalar(select(RegisteredGuild).where(
+        RegisteredGuild.user_id == user.discord_id,
+        RegisteredGuild.guild_id == guild_id,
+    ))
+    if registered is None:
+        raise HTTPException(status_code=403, detail="먼저 이 서버를 등록해 주세요.")
     if not _worker_online(db):
         raise HTTPException(status_code=503, detail="CoreLab 검사 봇이 연결되지 않았습니다. 잠시 후 다시 시도해 주세요.")
 
+    # Serialize per-account quota reservations on PostgreSQL to prevent parallel requests exceeding the cap.
+    db.scalar(select(User).where(User.discord_id == user.discord_id).with_for_update())
+    context = plan_context(db, user.discord_id)
+    limits = PLAN_LIMITS[context["plan"]]
+    eligible_rows = db.scalars(
+        select(RegisteredGuild)
+        .where(RegisteredGuild.user_id == user.discord_id)
+        .order_by(RegisteredGuild.registered_at.asc(), RegisteredGuild.id.asc())
+        .limit(limits["servers"])
+    ).all()
+    if guild_id not in {row.guild_id for row in eligible_rows}:
+        raise HTTPException(
+            status_code=403,
+            detail="현재 요금제의 서버 등록 한도를 초과한 서버입니다. 등록을 해제하거나 PRO 요금제를 이용해 주세요.",
+        )
+    usage = get_plan_usage(db, user.discord_id, context["period_start"], create=True)
+    if usage.used_audits + usage.reserved_audits >= limits["audits"]:
+        raise HTTPException(
+            status_code=429,
+            detail=f"이번 달 검사 횟수 {limits['audits']}회를 모두 사용했습니다. 다음 이용 기간에 초기화되거나 PRO 요금제를 이용할 수 있습니다.",
+        )
+
     job_id = str(uuid.uuid4())
     db.add(AuditJob(id=job_id, user_id=user.discord_id, guild_id=guild_id))
+    db.flush()
+    db.add(AuditQuotaReservation(
+        job_id=job_id,
+        user_id=user.discord_id,
+        period_start=context["period_start"],
+        status="reserved",
+    ))
+    usage.reserved_audits += 1
     db.commit()
     return {"job_id": job_id, "status": "queued"}
 
@@ -414,12 +582,18 @@ def guild_audit_history(
     db: Session = Depends(get_db),
 ):
     _guild_access(db, user, guild_id)
-    runs = db.scalars(
-        select(AuditRun)
-        .where(AuditRun.user_id == user.discord_id, AuditRun.guild_id == guild_id)
-        .order_by(AuditRun.created_at.desc())
-        .limit(20)
-    ).all()
+    plan, cutoff, allowed_ids = _history_scope(db, user)
+    query = select(AuditRun).where(
+        AuditRun.user_id == user.discord_id,
+        AuditRun.guild_id == guild_id,
+    )
+    if plan == "pro":
+        query = query.where(AuditRun.created_at >= cutoff)
+    elif not allowed_ids:
+        return {"audits": []}
+    else:
+        query = query.where(AuditRun.id.in_(allowed_ids))
+    runs = db.scalars(query.order_by(AuditRun.created_at.desc()).limit(20)).all()
     return {
         "audits": [
             {"id": run.id, "guild_name": run.guild_name, "score": run.score, "created_at": run.created_at.isoformat()}
@@ -437,6 +611,11 @@ def get_audit(
     run = db.get(AuditRun, audit_id)
     if run is None or run.user_id != user.discord_id:
         raise HTTPException(status_code=404, detail="검사 기록을 찾을 수 없습니다.")
+    plan, cutoff, allowed_ids = _history_scope(db, user)
+    if plan == "pro" and run.created_at < cutoff:
+        raise HTTPException(status_code=404, detail="이 검사 기록은 현재 요금제의 보관 기간이 지났습니다.")
+    if plan == "free" and audit_id not in allowed_ids:
+        raise HTTPException(status_code=404, detail="FREE 요금제에서는 최근 검사 기록 3건만 조회할 수 있습니다.")
     return {"id": run.id, "report": json.loads(run.result_json)}
 
 
