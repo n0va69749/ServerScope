@@ -39,7 +39,7 @@
     currentPlan = plan;
     const limits = plan.limits;
     const usage = plan.usage;
-    const serverPercent = Math.min(100, usage.registered_servers / limits.servers * 100);
+    const serverPercent = Math.min(100, usage.eligible_servers / limits.servers * 100);
     const auditTotal = usage.audits_used + usage.audits_reserved;
     const auditPercent = Math.min(100, auditTotal / limits.audits * 100);
 
@@ -75,16 +75,18 @@
       const avatar = server.icon ? '<img src="' + escapeHtml(server.icon) + '" alt="">' : initial;
       const status = !server.bot_installed
         ? '<span class="status-dot offline"></span> 봇 미설치'
-        : server.registered
-          ? '<span class="status-dot"></span> 등록됨'
-          : '<span class="status-dot pending"></span> 등록 필요';
+        : server.registered && !server.plan_eligible
+          ? '<span class="status-dot pending"></span> 요금제 한도 초과'
+          : server.registered
+            ? '<span class="status-dot"></span> 등록됨'
+            : '<span class="status-dot pending"></span> 등록 필요';
       const registerAction = server.registered
         ? '<button class="server-manage-button" data-unregister="' + escapeHtml(server.id) + '">등록 해제</button>'
         : '<button class="server-manage-button" data-register="' + escapeHtml(server.id) + '" ' +
           (!server.bot_installed || !canRegister ? 'disabled' : '') + '>' +
           (!server.bot_installed ? '봇 설치 필요' : canRegister ? '서버 등록' : '등록 한도 초과') + '</button>';
       const auditAction = '<button class="audit-button" data-audit="' + escapeHtml(server.id) + '" ' +
-        (!server.bot_installed || !server.registered ? 'disabled' : '') + '>검사 실행</button>';
+        (!server.bot_installed || !server.registered || !server.plan_eligible ? 'disabled' : '') + '>검사 실행</button>';
       return '<article class="server-row">' +
         '<div class="server-avatar">' + avatar + '</div>' +
         '<div class="server-info"><div class="server-name">' + escapeHtml(server.name) + '</div>' +
