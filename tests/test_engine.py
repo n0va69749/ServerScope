@@ -1,4 +1,5 @@
 import unittest
+
 from serverscope import AuditEngine, AuditSnapshot, ChannelSnapshot, OverwriteSnapshot, RoleSnapshot, Severity
 
 
@@ -7,39 +8,96 @@ class AuditEngineTests(unittest.TestCase):
         self.engine = AuditEngine()
 
     def test_administrator_role_is_critical(self):
-        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(RoleSnapshot(10, "Staff", 2, frozenset({"administrator"})),))
+        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
+            RoleSnapshot(10, "Staff", 2, frozenset({"administrator"})),
+        ))
         report = self.engine.run(snapshot)
         self.assertEqual(report.findings[0].severity, Severity.CRITICAL)
         self.assertEqual(report.score, 75)
+        self.assertEqual(report.scoring_version, "1.1")
 
     def test_managed_role_is_skipped(self):
-        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(RoleSnapshot(10, "Integration", 2, frozenset({"administrator"}), managed=True),))
+        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
+            RoleSnapshot(10, "Integration", 2, frozenset({"administrator"}), managed=True),
+        ))
         report = self.engine.run(snapshot)
         self.assertEqual(len(report.findings), 0)
         self.assertEqual(report.score, 100)
 
     def test_everyone_view_access_is_low_severity(self):
         everyone = RoleSnapshot(1, "@everyone", 0, is_everyone=True)
-        channel = ChannelSnapshot(20, "general", "text", overwrites=(OverwriteSnapshot(1, "role", frozenset({"view_channel"})),))
-        report = self.engine.run(AuditSnapshot(guild_id=1, guild_name="Test", roles=(everyone,), channels=(channel,)))
-        self.assertEqual(report.findings[0].severity, Severity.LOW)
+        channel = ChannelSnapshot(20, "general", "text", overwrites=(
+            OverwriteSnapshot(1, "role", frozenset({"view_channel"})),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(everyone,), channels=(channel,),
+        ))
+        self.assertTrue(any(
+            item.rule_id == "CHANNEL-EVERYONE-VIEW" and item.severity == Severity.LOW
+            for item in report.findings
+        ))
 
     def test_invisible_channel_is_excluded_and_marks_partial(self):
         channel = ChannelSnapshot(20, "private", "text", visible_to_bot=False)
-        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", channels=(channel,), collection_complete=False, collection_notes=("private channel inaccessible",))
+        snapshot = AuditSnapshot(
+            guild_id=1, guild_name="Test", channels=(channel,),
+            collection_complete=False, collection_notes=("private channel inaccessible",),
+        )
         report = self.engine.run(snapshot)
         self.assertIsNone(report.score)
         self.assertEqual(report.scanned_channels, 0)
         self.assertEqual(report.skipped_channels, 1)
+        self.assertIn("SCAN-PARTIAL", {item.rule_id for item in report.findings})
 
     def test_duplicate_names_are_informational(self):
         channels = (ChannelSnapshot(1, "chat", "text"), ChannelSnapshot(2, "CHAT", "text"))
         report = self.engine.run(AuditSnapshot(guild_id=1, guild_name="Test", channels=channels))
-        self.assertEqual(report.findings[0].severity, Severity.INFO)
+        finding = next(item for item in report.findings if item.rule_id == "STRUCTURE-DUPLICATE-CHANNEL-NAME")
+        self.assertEqual(finding.severity, Severity.INFO)
+        self.assertEqual(finding.evidence["channel_ids"], [1, 2])
 
     def test_disabled_moderation_2fa_is_medium(self):
         report = self.engine.run(AuditSnapshot(guild_id=1, guild_name="Test", two_factor_moderation=False))
-        self.assertTrue(any(f.rule_id == "SERVER-2FA-MOD" for f in report.findings))
+        finding = next(item for item in report.findings if item.rule_id == "SERVER-2FA-MOD")
+        self.assertEqual(finding.severity, Severity.MEDIUM)
+
+    def test_disabled_verification_level_is_reported(self):
+        report = self.engine.run(AuditSnapshot(guild_id=1, guild_name="Test", verification_level=0))
+        self.assertIn("SERVER-VERIFICATION-NONE", {item.rule_id for item in report.findings})
+
+    def test_disabled_explicit_content_filter_is_reported(self):
+        report = self.engine.run(AuditSnapshot(guild_id=1, guild_name="Test", explicit_content_filter=0))
+        self.assertIn("SERVER-CONTENT-FILTER-OFF", {item.rule_id for item in report.findings})
+
+    def test_channel_level_elevated_permission_is_reported(self):
+        staff = RoleSnapshot(2, "Staff", 2)
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(2, "role", frozenset({"manage_messages"})),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
+        ))
+        finding = next(item for item in report.findings if item.rule_id == "CHANNEL-ELEVATED-OVERWRITE")
+        self.assertEqual(finding.severity, Severity.HIGH)
+        self.assertEqual(finding.evidence["permissions"], ["manage_messages"])
+
+    def test_denied_channel_permission_is_not_reported_as_granted(self):
+        staff = RoleSnapshot(2, "Staff", 2)
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(2, "role", deny=frozenset({"manage_messages"})),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
+        ))
+        self.assertNotIn("CHANNEL-ELEVATED-OVERWRITE", {item.rule_id for item in report.findings})
+
+    def test_findings_have_deterministic_order(self):
+        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
+            RoleSnapshot(12, "Admin", 2, frozenset({"manage_roles"})),
+            RoleSnapshot(10, "Owner", 3, frozenset({"administrator"})),
+        ))
+        report = self.engine.run(snapshot)
+        self.assertEqual([item.severity for item in report.findings], [Severity.CRITICAL, Severity.HIGH])
 
 
 if __name__ == "__main__":
