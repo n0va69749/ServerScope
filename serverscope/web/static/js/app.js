@@ -54,8 +54,8 @@
       auditTotal + ' / ' + limits.audits;
     document.getElementById('audit-usage-bar').style.width = auditPercent + '%';
     document.getElementById('audit-usage-foot').textContent =
-      usage.audits_used + '회 완료 · ' + usage.audits_reserved + '회 진행 또는 대기 중 · ' +
-      usage.audits_remaining + '회 남음';
+      usage.audits_used + '회 차감 완료 · ' + usage.audits_reserved + '회 진행 또는 대기 중';
+    document.getElementById('audit-remaining').textContent = usage.audits_remaining;
     document.getElementById('plan-period-note').textContent =
       '이용 기간: ' + formatDate(plan.period.start) + ' ~ ' + formatDate(plan.period.end) +
       ' · 검사가 정상 완료된 경우에만 횟수가 차감됩니다.';
@@ -160,13 +160,20 @@
       history.innerHTML = '<div class="empty-state">아직 저장된 검사 기록이 없습니다.</div>';
       return;
     }
-    history.innerHTML = audits.map((audit) =>
-      '<div class="history-row"><div class="history-main"><div class="history-name">' + escapeHtml(audit.guild_name) +
-      '</div><div class="history-date">' + new Date(audit.created_at).toLocaleString('ko-KR') +
-      '</div></div><div class="history-score">' + (audit.score === null ? '—' : audit.score + '/100') +
-      '</div><button class="history-view-button" type="button" data-audit-result="' + escapeHtml(audit.id) +
-      '">검사 결과 보기 <span aria-hidden="true">↗</span></button></div>'
-    ).join('');
+    history.innerHTML = audits.map((audit) => {
+      const chargeLabel = audit.quota_status === 'consumed' ? '검사 1회 차감'
+        : audit.quota_status === 'released' ? '차감 없음'
+        : audit.quota_status === 'reserved' ? '차감 정산 중'
+        : '차감 정보 없음';
+      const chargeClass = audit.quota_status === 'consumed' ? 'charged'
+        : audit.quota_status === 'released' ? 'not-charged' : 'charge-unknown';
+      return '<div class="history-row"><div class="history-main"><div class="history-name">' + escapeHtml(audit.guild_name) +
+        '</div><div class="history-date">' + new Date(audit.created_at).toLocaleString('ko-KR') +
+        '</div><span class="history-charge ' + chargeClass + '">' + chargeLabel + '</span></div>' +
+        '<div class="history-score">' + (audit.score === null ? '—' : audit.score + '/100') +
+        '</div><button class="history-view-button" type="button" data-audit-result="' + escapeHtml(audit.id) +
+        '">검사 결과 보기 <span aria-hidden="true">↗</span></button></div>';
+    }).join('');
   }
 
   async function refreshDashboard() {
