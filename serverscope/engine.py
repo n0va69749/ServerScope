@@ -20,6 +20,25 @@ _SEVERITY_ORDER = {
 }
 
 
+PERMISSION_LABELS = {
+    "administrator": "관리자",
+    "manage_guild": "서버 관리",
+    "manage_roles": "역할 관리",
+    "manage_channels": "채널 관리",
+    "ban_members": "멤버 차단",
+    "kick_members": "멤버 추방",
+    "moderate_members": "멤버 타임아웃",
+    "manage_webhooks": "웹후크 관리",
+    "manage_messages": "메시지 관리",
+    "view_audit_log": "감사 로그 보기",
+    "mention_everyone": "@everyone 및 @here 멘션",
+}
+
+
+def _permission_labels(permissions: list[str]) -> list[str]:
+    return [PERMISSION_LABELS.get(name, name) for name in permissions]
+
+
 class AuditEngine:
     """Deterministic, read-only audit logic over normalized Discord snapshots."""
 
@@ -39,9 +58,9 @@ class AuditEngine:
 
         if not snapshot.collection_complete:
             findings.append(AuditFinding(
-                "SCAN-PARTIAL", "Audit coverage is incomplete",
-                "Some server resources could not be inspected by this bot.",
-                "Review the listed collection limitations. Do not interpret this report as a complete server audit.",
+                "SCAN-PARTIAL", "검사 범위가 완전하지 않음",
+                "봇이 일부 서버 항목을 확인하지 못했습니다.",
+                "아래 검사 제한 사항을 확인하세요. 이 결과를 서버 전체 검사 결과로 해석하면 안 됩니다.",
                 Severity.INFO, "server", snapshot.guild_id, snapshot.guild_name,
                 {"notes": list(snapshot.collection_notes)},
             ))
@@ -77,11 +96,11 @@ class AuditEngine:
             if not elevated:
                 continue
             severity = Severity.CRITICAL if "administrator" in elevated else Severity.HIGH
-            label = "@everyone role" if role.is_everyone else "role"
+            label = "@everyone 역할" if role.is_everyone else "역할"
             findings.append(AuditFinding(
-                "ROLE-ELEVATED-PERMISSIONS", "Role has elevated permissions",
-                f"The {label} '{role.name}' has elevated permissions: {', '.join(elevated)}.",
-                "Confirm that this role genuinely needs each listed permission. Prefer narrower permissions and limit assignment to trusted staff.",
+                "ROLE-ELEVATED-PERMISSIONS", "높은 권한이 부여된 역할",
+                f"{label} '{role.name}'에 높은 권한이 부여되어 있습니다: {', '.join(_permission_labels(elevated))}.",
+                "이 역할에 각 권한이 꼭 필요한지 확인하세요. 필요한 권한만 부여하고 신뢰할 수 있는 운영진으로 할당 대상을 제한하는 것이 좋습니다.",
                 severity, "role", role.id, role.name,
                 {"permissions": elevated, "managed_role": role.managed, "is_everyone": role.is_everyone},
             ))
@@ -101,9 +120,9 @@ class AuditEngine:
                 denied = overwrite.deny
                 if role.is_everyone and "view_channel" in allowed:
                     findings.append(AuditFinding(
-                        "CHANNEL-EVERYONE-VIEW", "Channel is visible to @everyone",
-                        f"Channel '{channel.name}' explicitly grants @everyone view access.",
-                        "Check whether this channel is intended to be public. Public visibility can be appropriate for announcement or community channels.",
+                        "CHANNEL-EVERYONE-VIEW", "@everyone이 볼 수 있는 채널",
+                        f"채널 '{channel.name}'에서 @everyone 역할에 채널 보기 권한을 명시적으로 허용하고 있습니다.",
+                        "이 채널을 공개할 의도인지 확인하세요. 공지 또는 커뮤니티 채널이라면 공개 설정이 적절할 수 있습니다.",
                         Severity.LOW, "channel", channel.id, channel.name,
                         {"allowed_permissions": ["view_channel"], "target_role": role.name},
                     ))
@@ -111,9 +130,9 @@ class AuditEngine:
                 elevated = sorted(allowed & HIGH_RISK_PERMISSIONS)
                 if elevated:
                     findings.append(AuditFinding(
-                        "CHANNEL-ELEVATED-OVERWRITE", "Channel grants elevated permissions",
-                        f"Channel '{channel.name}' grants elevated permissions to role '{role.name}': {', '.join(elevated)}.",
-                        "Verify that this role needs these channel-level permissions and that the access is limited to the intended staff.",
+                        "CHANNEL-ELEVATED-OVERWRITE", "채널에 높은 권한이 부여됨",
+                        f"채널 '{channel.name}'에서 역할 '{role.name}'에 높은 권한을 부여하고 있습니다: {', '.join(_permission_labels(elevated))}.",
+                        "이 역할에 채널 단위의 해당 권한이 필요한지 확인하고, 의도한 운영진에게만 접근 권한이 부여되는지 점검하세요.",
                         Severity.HIGH, "channel", channel.id, channel.name,
                         {"permissions": elevated, "target_role": role.name,
                          "denied_permissions": sorted(denied & HIGH_RISK_PERMISSIONS)},
@@ -126,9 +145,9 @@ class AuditEngine:
         for name, group in sorted(groups.items()):
             if len(group) > 1:
                 findings.append(AuditFinding(
-                    "STRUCTURE-DUPLICATE-CHANNEL-NAME", "Duplicate channel names",
-                    f"{len(group)} visible channels share the name '{name}'.",
-                    "Consider clearer names so members can distinguish channels.",
+                    "STRUCTURE-DUPLICATE-CHANNEL-NAME", "중복된 채널 이름",
+                    f"확인 가능한 채널 {len(group)}개의 이름이 '{name}'(으)로 중복됩니다.",
+                    "서버 구성원이 채널을 쉽게 구분할 수 있도록 이름을 더 명확하게 지정하세요.",
                     Severity.INFO, "channel_group", None, name,
                     {"channel_ids": sorted(channel.id for channel in group)},
                 ))
@@ -136,24 +155,24 @@ class AuditEngine:
     def _check_server_settings(self, snapshot: AuditSnapshot, findings: list[AuditFinding]) -> None:
         if snapshot.verification_level == 0:
             findings.append(AuditFinding(
-                "SERVER-VERIFICATION-NONE", "Member verification level is disabled",
-                "The server allows members to join without a verification-level requirement.",
-                "Consider selecting a verification level appropriate for the community's size and risk.",
+                "SERVER-VERIFICATION-NONE", "멤버 인증 수준이 비활성화됨",
+                "현재 서버는 별도의 인증 수준을 요구하지 않고 멤버의 참여를 허용합니다.",
+                "커뮤니티 규모와 운영 위험에 맞는 인증 수준을 설정하는 것을 권장합니다.",
                 Severity.LOW, "server", snapshot.guild_id, snapshot.guild_name,
                 {"verification_level": snapshot.verification_level},
             ))
         if snapshot.explicit_content_filter == 0:
             findings.append(AuditFinding(
-                "SERVER-CONTENT-FILTER-OFF", "Explicit media content filter is disabled",
-                "The server's explicit media content filter is disabled.",
-                "Review the server's media moderation settings and select a suitable filtering level.",
+                "SERVER-CONTENT-FILTER-OFF", "미디어 콘텐츠 필터가 비활성화됨",
+                "서버의 노골적인 미디어 콘텐츠 필터가 비활성화되어 있습니다.",
+                "서버의 미디어 관리 설정을 확인하고 적절한 필터링 수준을 선택하세요.",
                 Severity.LOW, "server", snapshot.guild_id, snapshot.guild_name,
                 {"explicit_content_filter": snapshot.explicit_content_filter},
             ))
         if snapshot.two_factor_moderation is False:
             findings.append(AuditFinding(
-                "SERVER-2FA-MOD", "Moderation 2FA requirement is disabled",
-                "The server does not require two-factor authentication for moderation actions.",
-                "Review the server's moderation security settings and enable the requirement where appropriate.",
+                "SERVER-2FA-MOD", "관리 작업의 2단계 인증 요구가 비활성화됨",
+                "서버에서 관리 작업을 수행할 때 2단계 인증을 요구하지 않습니다.",
+                "서버의 관리 보안 설정을 확인하고 필요한 경우 2단계 인증 요구를 활성화하세요.",
                 Severity.MEDIUM, "server", snapshot.guild_id, snapshot.guild_name,
             ))
