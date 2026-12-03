@@ -1435,3 +1435,83 @@ body::before {
   .nav-link { font-size: 10px; }
   .topbar { padding-right: 14px; padding-left: 14px; }
 }
+
+
+/* Compact account toolbar: identity first, actions secondary */
+@media (max-width: 650px) {
+  .topbar {
+    min-height: 58px;
+    justify-content: flex-end;
+    padding: 9px 18px;
+  }
+  .topbar-actions {
+    width: auto;
+    max-width: 100%;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: nowrap;
+  }
+  .topbar-actions > a.quiet-button {
+    min-height: 32px;
+    padding: 0 10px;
+    border-color: rgba(167,139,250,.32);
+    background: rgba(167,139,250,.075);
+    color: #cfc0f0;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: -.25px;
+  }
+  .topbar-actions .user-chip {
+    display: inline-flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: min(42vw,170px);
+    gap: 7px;
+    margin: 0;
+    padding: 4px 9px 4px 4px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.075);
+    border-radius: 999px;
+    background: rgba(255,255,255,.035);
+    color: #c9c5d1;
+    font-size: 10px;
+  }
+  .topbar-actions .user-chip img,
+  .topbar-actions .user-chip .avatar-fallback {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    border: 1px solid rgba(190,171,232,.24);
+  }
+  .topbar-actions .user-chip > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-actions form {
+    display: flex;
+    flex: 0 0 auto;
+    margin: 0;
+  }
+  .topbar-actions form .quiet-button {
+    min-height: 32px;
+    padding: 0 10px;
+    border-color: transparent;
+    background: rgba(255,255,255,.045);
+    color: #aaa5b4;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .topbar-actions .quiet-button:hover {
+    border-color: rgba(167,139,250,.35);
+    color: #f0eaff;
+  }
+}
+@media (max-width: 390px) {
+  .topbar { padding-right: 13px; padding-left: 13px; }
+  .topbar-actions { gap: 5px; }
+  .topbar-actions > a.quiet-button { padding: 0 8px; font-size: 9px; }
+  .topbar-actions form .quiet-button { padding: 0 8px; font-size: 9px; }
+  .topbar-actions .user-chip { max-width: 34vw; }
+}
