@@ -3,76 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080a14">
+  <meta name="theme-color" content="#111116">
   <meta name="description" content="Discord 계정으로 ServerScope에 로그인합니다.">
   <title>로그인 — ServerScope</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-auth-console">
 </head>
-<body class="login-page">
-  <main class="login-shell">
-    <section class="login-hero" aria-label="ServerScope 소개">
-      <div class="login-hero-top">
-        <a class="login-brand" href="/home" aria-label="ServerScope 홈으로 이동">
-          <span class="brand-mark"><span></span><span></span><span></span></span>
-          <span>server<span class="brand-light">scope</span></span>
-        </a>
-        <span class="login-account-tag">ACCOUNT</span>
-      </div>
-      <div class="login-hero-copy">
-        <div class="login-hero-kicker">DISCORD SERVER REVIEW</div>
-        <h2>하나의 계정으로<br><span>서버 상태를 확인하세요.</span></h2>
-      </div>
-      <div class="login-hero-orbit" aria-hidden="true"><span></span><span></span><i></i></div>
-    </section>
+<body class="auth-console-page">
+  <main class="auth-console">
+    <header class="auth-topbar">
+      <a class="auth-wordmark" href="/home" aria-label="ServerScope 홈">
+        <span class="auth-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>ServerScope</span>
+      </a>
+      <a class="auth-home-link" href="/home">메인 페이지 <span aria-hidden="true">↗</span></a>
+    </header>
 
-    <a class="login-back" href="/home"><span aria-hidden="true">←</span> ServerScope 홈으로</a>
+    <div class="auth-layout">
+      <aside class="auth-aside" aria-label="ServerScope 서비스 소개">
+        <div class="auth-aside-label"><span class="auth-live-dot"></span> SERVER INSPECTION / ACCESS</div>
+        <div class="auth-aside-copy">
+          <div class="auth-index">WORKSPACE ACCESS <span>01 — 01</span></div>
+          <h2>서버의 상태를<br>한눈에 읽다.</h2>
+          <p>복잡한 Discord 서버 설정을 정리하고, 놓치기 쉬운 권한 구성을 점검합니다.</p>
+        </div>
 
-    <section class="login-content">
-      <div class="login-eyebrow">SERVERSCOPE ACCOUNT</div>
-      <h1>ServerScope에 로그인</h1>
-      <p class="login-description">Discord 계정으로 서버 점검 대시보드에 접속하세요.</p>
+        <div class="auth-visual" aria-hidden="true">
+          <div class="auth-visual-head"><span>CONFIG MAP</span><span>LIVE VIEW</span></div>
+          <div class="auth-map">
+            <div class="auth-map-spine"></div>
+            <div class="auth-map-node node-a"><b>GUILD</b><span>서버 설정</span><i>01</i></div>
+            <div class="auth-map-node node-b"><b>ROLES</b><span>역할 권한</span><i>02</i></div>
+            <div class="auth-map-node node-c"><b>CHANNELS</b><span>채널 접근</span><i>03</i></div>
+            <div class="auth-map-node node-d"><b>REPORT</b><span>검사 결과</span><i>04</i></div>
+          </div>
+          <div class="auth-visual-foot"><span>READ ONLY ANALYSIS</span><span>SC / 2026</span></div>
+        </div>
+        <div class="auth-aside-foot">PRECISION OVER ASSUMPTION</div>
+      </aside>
 
-      {% if error %}
-      <div class="login-error" role="alert">{{ error }}</div>
-      {% endif %}
+      <section class="auth-main">
+        <div class="auth-main-inner">
+          <div class="auth-step"><span>01</span><span class="auth-step-line"></span><span>IDENTITY VERIFICATION</span></div>
+          <div class="auth-heading">
+            <div class="auth-eyebrow">WELCOME TO SERVERSCOPE</div>
+            <h1>ServerScope에 로그인</h1>
+            <p>Discord 계정을 연결해 서버 점검을 시작하세요.</p>
+          </div>
 
-      <form class="login-form" method="post" action="/auth/login">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <label class="login-consent" for="login-consent">
-          <input id="login-consent" name="consent" value="accepted" type="checkbox" required>
-          <span class="login-consent-text">
-            <a href="/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</a> 및
-            <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 확인했습니다.
-          </span>
-        </label>
+          {% if error %}
+          <div class="auth-error" role="alert">{{ error }}</div>
+          {% endif %}
 
-        {% if oauth_ready %}
-        <button class="discord-login-button" type="submit">
-          <span class="discord-login-main">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 5.3a18.1 18.1 0 0 0-4.5-1.4l-.6 1.2a16.7 16.7 0 0 0-5.1 0l-.6-1.2a18 18 0 0 0-4.5 1.4C1.6 9.5.8 13.6 1.2 17.7a18.2 18.2 0 0 0 5.5 2.8l1.2-1.9-1.9-.9.5-.4c3.7 1.7 7.7 1.7 11.3 0l.5.4-1.9.9 1.2 1.9a18.2 18.2 0 0 0 5.5-2.8c.5-4.8-.8-8.8-3.4-12.4ZM8.8 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
-            <span>Discord로 계속하기</span>
-          </span>
-          <span class="discord-login-arrow" aria-hidden="true">↗</span>
-        </button>
-        {% else %}
-        <button class="discord-login-button" type="button" disabled>
-          <span class="discord-login-main">Discord 로그인 설정 대기 중</span>
-          <span class="discord-login-arrow" aria-hidden="true">↗</span>
-        </button>
-        <p class="login-setup-note">운영 환경의 Discord OAuth 설정이 완료되면 로그인을 사용할 수 있습니다.</p>
-        {% endif %}
-      </form>
+          <form class="auth-form" method="post" action="/auth/login">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <div class="auth-form-label">CONTINUE WITH</div>
+            {% if oauth_ready %}
+            <button class="auth-discord-button" type="submit">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 5.3a18.1 18.1 0 0 0-4.5-1.4l-.6 1.2a16.7 16.7 0 0 0-5.1 0l-.6-1.2a18 18 0 0 0-4.5 1.4C1.6 9.5.8 13.6 1.2 17.7a18.2 18.2 0 0 0 5.5 2.8l1.2-1.9-1.9-.9.5-.4c3.7 1.7 7.7 1.7 11.3 0l.5.4-1.9.9 1.2 1.9a18.2 18.2 0 0 0 5.5-2.8c.5-4.8-.8-8.8-3.4-12.4ZM8.8 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+              <span>Discord 계정으로 인증</span>
+              <span class="auth-button-arrow" aria-hidden="true">→</span>
+            </button>
+            {% else %}
+            <button class="auth-discord-button" type="button" disabled>
+              <span>Discord 로그인 설정 대기 중</span>
+            </button>
+            <p class="auth-setup-note">운영 환경의 Discord OAuth 설정이 완료되면 로그인을 사용할 수 있습니다.</p>
+            {% endif %}
 
-      <div class="login-security-note">
-        <span class="login-security-icon" aria-hidden="true">♢</span>
-        <span>로그인은 Discord 공식 인증 페이지에서 진행됩니다. ServerScope는 Discord 비밀번호를 수집하지 않습니다.</span>
-      </div>
-    </section>
+            <div class="auth-divider"><span>계속하기 전에</span></div>
+            <label class="auth-consent" for="login-consent">
+              <input id="login-consent" name="consent" value="accepted" type="checkbox" required>
+              <span class="auth-checkbox-ui" aria-hidden="true"></span>
+              <span class="auth-consent-copy">
+                <span>필수 안내사항을 확인했습니다.</span>
+                <small><a href="/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</a> · <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></small>
+              </span>
+            </label>
+          </form>
 
-    <footer class="login-footer">© 2026 ServerScope</footer>
+          <div class="auth-security">
+            <span class="auth-lock" aria-hidden="true">⌑</span>
+            <p><strong>안전한 계정 연결</strong><br>인증은 Discord 공식 페이지에서 진행됩니다. ServerScope는 비밀번호를 요청하지 않습니다.</p>
+          </div>
+        </div>
+        <footer class="auth-main-footer"><span>© 2026 SERVERSCOPE</span><span>DISCORD OAUTH 2.0</span></footer>
+      </section>
+    </div>
   </main>
 </body>
 </html>
