@@ -292,3 +292,46 @@ button { font: inherit; }
   .history-main { flex-basis:calc(100% - 70px); }
   .history-row .history-view-button { margin-left:auto; }
 }
+
+
+/* Mobile topbar: keep breadcrumbs and actions on separate rows. */
+@media (max-width: 650px) {
+  .topbar {
+    height: auto;
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 14px 18px;
+  }
+  .breadcrumb {
+    width: 100%;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+  .breadcrumb span { padding: 0 6px; }
+  .topbar-actions {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .topbar-actions > .quiet-button,
+  .topbar-actions > form {
+    flex: 1 1 135px;
+    min-width: 0;
+  }
+  .topbar-actions > form .quiet-button { width: 100%; }
+  .topbar-actions .quiet-button {
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .topbar-actions .user-chip {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}

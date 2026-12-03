@@ -9,7 +9,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
-from serverscope import AuditEngine, AuditReport, Severity
+from serverscope import AuditEngine, AuditReport
 from serverscope.discord_adapter import build_snapshot
 
 # Load local/CoreLab .env values without overriding variables already supplied
@@ -57,64 +57,33 @@ def _serialize_report(report: AuditReport) -> dict:
     }
 
 
-def _make_report_embed(report: AuditReport) -> discord.Embed:
-    if report.score is None:
-        score_text = "산출하지 않음 (검사 범위 일부 누락)"
-    else:
-        score_text = f"{report.score}/100"
+def _dashboard_url() -> str:
+    return os.getenv("SERVERSCOPE_WEB_URL", "https://serverscope.onrender.com").rstrip("/")
 
+
+def _dashboard_embed() -> discord.Embed:
     embed = discord.Embed(
-        title=f"서버스코프 검사 결과 · {report.guild_name}",
+        title="ServerScope · 대시보드 검사",
         description=(
-            f"**설정 상태 점수:** {score_text}\n"
-            f"**검사 역할:** {report.scanned_roles}개 · "
-            f"**검사 채널:** {report.scanned_channels}개 · "
-            f"**제외 채널:** {report.skipped_channels}개\n"
-            f"**채널 확인률:** "
-            f"{str(report.channel_coverage_percent) + '%' if report.channel_coverage_percent is not None else '확인 불가'}"
+            "서버 검사는 ServerScope 대시보드에서 진행하실 수 있습니다.\n"
+            "대시보드에서 서버를 등록한 뒤 요금제에 포함된 검사 횟수로 검사를 실행해 주세요."
         ),
         color=discord.Color.blurple(),
+        url=_dashboard_url(),
     )
-    embed.add_field(
-        name="발견 항목",
-        value=(
-            f"🔴 치명적 {report.counts.get('critical', 0)} · "
-            f"🟠 높음 {report.counts.get('high', 0)} · "
-            f"🟡 보통 {report.counts.get('medium', 0)}\n"
-            f"🔵 낮음 {report.counts.get('low', 0)} · "
-            f"⚪ 정보 {report.counts.get('info', 0)}"
-        ),
-        inline=False,
-    )
-
-    for finding in report.findings[:8]:
-        prefix = {
-            Severity.CRITICAL: "🔴",
-            Severity.HIGH: "🟠",
-            Severity.MEDIUM: "🟡",
-            Severity.LOW: "🔵",
-            Severity.INFO: "⚪",
-        }[finding.severity]
-        detail = f"{finding.description}\n**권장 조치:** {finding.recommendation}"
-        if len(detail) > 950:
-            detail = detail[:947] + "..."
-        embed.add_field(name=f"{prefix} {finding.title}"[:256], value=detail, inline=False)
-
-    remaining = len(report.findings) - min(len(report.findings), 8)
-    if remaining > 0:
-        embed.add_field(name="추가 항목", value=f"그 외 {remaining}개 항목은 이 메시지에 표시되지 않았어.", inline=False)
-
-    if not report.collection_complete:
-        notes = "\n".join(f"• {note}" for note in report.collection_notes[:3])
-        embed.add_field(
-            name="검사 범위 주의",
-            value=("일부 채널을 확인하지 못했어. 이 결과는 전체 서버 검사로 간주하면 안 돼.\n" + notes)[:1024],
-            inline=False,
-        )
-
-    embed.set_footer(text="ServerScope · 설정 점수는 보안 보증이 아닌 참고용 지표야.")
+    embed.set_footer(text="ServerScope · 검사 기록과 이용 횟수는 대시보드에서 확인하실 수 있습니다.")
     return embed
 
+
+def _dashboard_view() -> discord.ui.View:
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(
+        label="대시보드에서 검사하기",
+        style=discord.ButtonStyle.link,
+        url=_dashboard_url(),
+        emoji="↗",
+    ))
+    return view
 
 async def _complete_worker_job(
     session: aiohttp.ClientSession,
@@ -218,39 +187,16 @@ async def on_ready() -> None:
 
 @bot.tree.command(
     name="서버검사",
-    description="현재 서버의 역할 및 채널 권한 설정을 검사합니다.",
+    description="ServerScope 대시보드에서 서버 검사를 시작합니다.",
 )
 @app_commands.guild_only()
 @app_commands.checks.has_permissions(manage_guild=True)
 async def serverscope_audit(interaction: discord.Interaction) -> None:
-    await interaction.response.defer(ephemeral=True, thinking=True)
-
-    guild = interaction.guild
-    if guild is None or bot.user is None:
-        await interaction.followup.send("이 명령어는 디스코드 서버 안에서만 사용할 수 있어.", ephemeral=True)
-        return
-
-    bot_member = guild.get_member(bot.user.id)
-    if bot_member is None:
-        try:
-            bot_member = await guild.fetch_member(bot.user.id)
-        except discord.HTTPException:
-            await interaction.followup.send(
-                "봇의 서버 멤버 정보를 가져오지 못했어. 잠시 후 다시 시도해 줘.",
-                ephemeral=True,
-            )
-            return
-
-    try:
-        snapshot = build_snapshot(guild, bot_member)
-        report = engine.run(snapshot)
-        await interaction.followup.send(embed=_make_report_embed(report), ephemeral=True)
-    except Exception:
-        log.exception("서버 검사에 실패했습니다. 서버 ID=%s", guild.id)
-        await interaction.followup.send(
-            "검사 중 오류가 발생했어. 서버 관리자에게 로그 확인을 요청해 줘.",
-            ephemeral=True,
-        )
+    await interaction.response.send_message(
+        embed=_dashboard_embed(),
+        view=_dashboard_view(),
+        ephemeral=True,
+    )
 
 
 @serverscope_audit.error
@@ -258,18 +204,17 @@ async def serverscope_audit_error(
     interaction: discord.Interaction, error: app_commands.AppCommandError
 ) -> None:
     if isinstance(error, app_commands.MissingPermissions):
-        message = "이 명령어는 서버 관리 권한이 있는 사람만 사용할 수 있어."
+        message = "이 명령어는 서버 관리 권한이 있는 분만 사용할 수 있습니다."
     elif isinstance(error, app_commands.NoPrivateMessage):
-        message = "디스코드 서버 안에서만 사용할 수 있어."
+        message = "디스코드 서버 안에서만 사용할 수 있습니다."
     else:
         log.error("명령어 처리 오류: %s", error)
-        message = "명령어를 처리하는 중 오류가 발생했어."
+        message = "명령어를 처리하는 중 오류가 발생했습니다."
 
     if interaction.response.is_done():
         await interaction.followup.send(message, ephemeral=True)
     else:
         await interaction.response.send_message(message, ephemeral=True)
-
 
 def main() -> None:
     token = os.getenv("DISCORD_TOKEN") or os.getenv("DISCORD_BOT_TOKEN")
