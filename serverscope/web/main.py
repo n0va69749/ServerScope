@@ -175,6 +175,20 @@ def oauth_url(state: str) -> str:
     return f"https://discord.com/oauth2/authorize?{query}"
 
 
+def bot_invite_url() -> str:
+    """Build a least-privilege guild-install link for the ServerScope bot."""
+    if not settings.discord_client_id:
+        return ""
+    query = urlencode({
+        "client_id": settings.discord_client_id,
+        "scope": "bot applications.commands",
+        "permissions": "1024",
+        "integration_type": "0",
+        "disable_guild_select": "false",
+    })
+    return f"https://discord.com/oauth2/authorize?{query}"
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, db: Session = Depends(get_db)):
     user = None
@@ -186,7 +200,12 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"user": user, "csrf": csrf_token(request), "oauth_ready": settings.oauth_ready},
+        context={
+            "user": user,
+            "csrf": csrf_token(request),
+            "oauth_ready": settings.oauth_ready,
+            "bot_invite_url": bot_invite_url(),
+        },
     )
 
 
@@ -196,7 +215,7 @@ def pricing(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="pricing.html",
-        context={"logged_in": bool(user_id)},
+        context={"logged_in": bool(user_id), "bot_invite_url": bot_invite_url()},
     )
 
 
