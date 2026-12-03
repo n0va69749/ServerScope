@@ -35,7 +35,7 @@
     counts.connected.textContent = servers.filter((server) => server.bot_installed).length;
     document.getElementById('server-meta').textContent = servers.length + '개 서버';
     if (!servers.length) {
-      list.innerHTML = '<div class="empty-state">관리 권한이 확인된 서버가 없습니다. Discord 계정의 서버 권한을 확인해 주세요.</div>';
+      list.innerHTML = '<div class="empty-state">관리 권한이 확인된 서버가 없습니다. 디스코드 계정의 서버 권한을 확인해 주세요.</div>';
       return;
     }
     list.innerHTML = servers.map((server) => {
@@ -82,10 +82,10 @@
       ' · 검사 결과</h3><button class="report-close" aria-label="닫기">×</button></header>' +
       '<div class="report-body">' + partial +
       '<div class="report-score">' + score + '<small>' +
-      (report.score === null ? '점수 미산출' : '/ 100 · 설정 상태 지표') + '</small></div>' +
+      (report.score === null ? '점수 미산출' : '/ 100 · 설정 상태 점수') + '</small></div>' +
       '<div class="report-counts">' + countMarkup + '</div>' +
       '<div class="section-meta">역할 ' + report.scanned_roles + '개 · 채널 ' + report.scanned_channels +
-      '개 · 제외 ' + report.skipped_channels + '개 · 규칙 ' + escapeHtml(report.scoring_version) + '</div>' +
+      '개 · 제외 ' + report.skipped_channels + '개 · 검사 규칙 ' + escapeHtml(report.scoring_version) + '</div>' +
       (findings || '<div class="empty-state">발견된 항목이 없습니다.</div>') +
       '</div></section>';
     document.body.append(backdrop);
