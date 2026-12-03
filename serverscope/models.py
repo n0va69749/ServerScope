@@ -27,6 +27,7 @@ class OverwriteSnapshot:
     target_type: str
     allow: frozenset[str] = frozenset()
     deny: frozenset[str] = frozenset()
+    target_name: Optional[str] = None
 
 
 @dataclass(frozen=True)
