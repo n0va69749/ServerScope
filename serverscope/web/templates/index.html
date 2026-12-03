@@ -35,7 +35,7 @@
       <header class="topbar">
         <div class="breadcrumb">작업 공간 <span>/</span> 개요</div>
         <div class="topbar-actions">
-          {% if bot_invite_url %}<a class="quiet-button" href="{{ bot_invite_url }}" target="_blank" rel="noopener noreferrer">봇 초대하기 ↗</a>{% endif %}
+          {% if bot_invite_url %}<a class="quiet-button" href="/invite">봇 초대하기 ↗</a>{% endif %}
           {% if user %}
           <div class="user-chip">
             {% if user.avatar %}<img src="https://cdn.discordapp.com/avatars/{{ user.discord_id }}/{{ user.avatar }}.png?size=64" alt="">{% else %}<span class="avatar-fallback">{{ (user.global_name or user.username)[:1] }}</span>{% endif %}

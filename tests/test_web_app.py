@@ -124,6 +124,40 @@ class WebApplicationTests(unittest.TestCase):
         self.assertIn("개인정보 처리방침", privacy.text)
         self.assertIn("메시지 내용, DM, 첨부파일", privacy.text)
 
+
+    def test_invite_route_shows_first_party_explanation(self):
+        with TestClient(app) as client:
+            with patch("serverscope.web.main.bot_invite_url", return_value="https://discord.com/oauth2/authorize?client_id=123&scope=bot"):
+                response = client.get("/invite")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("서버와", response.text)
+        self.assertIn("채널 보기", response.text)
+        self.assertIn("메시지 내용, DM, 첨부파일", response.text)
+        self.assertIn('action="/invite/continue"', response.text)
+
+    def test_invite_post_requires_csrf_and_acknowledgement(self):
+        with TestClient(app) as client:
+            page = client.get("/invite")
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+            with patch("serverscope.web.main.bot_invite_url", return_value="https://discord.example/bot"):
+                response = client.post("/invite/continue", data={"csrf": csrf}, follow_redirects=False)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("권한 안내", response.text)
+
+    def test_invite_redirects_only_after_acknowledgement(self):
+        invite_url = "https://discord.example/authorize?scope=bot&permissions=1024"
+        with TestClient(app) as client:
+            page = client.get("/invite")
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+            with patch("serverscope.web.main.bot_invite_url", return_value=invite_url):
+                response = client.post(
+                    "/invite/continue",
+                    data={"csrf": csrf, "invite_ack": "accepted"},
+                    follow_redirects=False,
+                )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], invite_url)
+
     def test_stale_guild_access_requires_reauthentication(self):
         user = User(discord_id="100000000000000002", username="stale-access")
         stale_access = GuildAccess(
