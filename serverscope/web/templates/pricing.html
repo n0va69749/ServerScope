@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111116">
+  <meta name="description" content="ServerScope 무료 및 Pro 요금제를 비교하세요.">
+  <title>요금제 — ServerScope</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="ServerScope 홈">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>server<span class="brand-light">scope</span></span>
+      </a>
+      <div class="workspace-label">SERVER SCOPE</div>
+      <nav class="side-nav" aria-label="주 메뉴">
+        <a class="nav-link" href="/"> <span class="nav-icon">▦</span> 개요</a>
+        <a class="nav-link active" href="/pricing" aria-current="page"><span class="nav-icon">₩</span> 요금제</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="status-line"><span class="status-dot"></span> 요금제 안내</div>
+        <div class="sidebar-version">서버스코프 / 0.2.0</div>
+      </div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <div class="breadcrumb"><a href="/">ServerScope</a> <span>/</span> 요금제</div>
+        <div class="topbar-actions">
+          {% if logged_in %}
+          <a class="quiet-button" href="/">대시보드로 이동</a>
+          {% else %}
+          <a class="quiet-button" href="/auth/login">디스코드 로그인</a>
+          {% endif %}
+        </div>
+      </header>
+      <section class="page-content">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">PLANS &amp; PRICING</div>
+            <h1>요금제</h1>
+            <p class="page-description">서버 규모와 운영 방식에 맞는 플랜을 선택하세요.</p>
+          </div>
+          <div class="heading-date">월간 구독</div>
+        </div>
+        <section class="pricing-grid public-pricing-grid">
+          <article class="pricing-card">
+            <div class="pricing-card-top"><div><div class="pricing-name">FREE</div><div class="pricing-caption">개인 및 소규모 서버 운영자</div></div><span class="plan-tag">무료</span></div>
+            <div class="pricing-price">₩0 <small>/ 월</small></div>
+            <div class="pricing-summary">ServerScope의 기본 진단 기능을 시작해 보세요.</div>
+            <div class="pricing-divider"></div>
+            <ul class="pricing-features">
+              <li><b>서버 등록 1개</b></li><li><b>월 검사 3회</b> · 계정 전체 합산</li>
+              <li>기본 보안 검사 및 위험 항목 확인</li><li>최근 검사 기록 3건</li>
+            </ul>
+            <a class="pricing-action" href="/auth/login">무료로 시작하기 <span>↗</span></a>
+          </article>
+          <article class="pricing-card pricing-card-pro">
+            <div class="pricing-card-top"><div><div class="pricing-name">PRO</div><div class="pricing-caption">여러 서버를 관리하는 운영자</div></div><span class="plan-tag plan-tag-pro">PRO</span></div>
+            <div class="pricing-price">₩4,900 <small>/ 월</small></div>
+            <div class="pricing-summary">여러 서버의 상태와 검사 이력을 한곳에서 관리하세요.</div>
+            <div class="pricing-divider"></div>
+            <ul class="pricing-features">
+              <li><b>서버 등록 최대 5개</b></li><li><b>월 검사 30회</b> · 계정 전체 합산</li>
+              <li>상세 보안 분석 및 개선 권장 사항</li><li>검사 기록 90일 보관</li>
+              <li>이전 검사 결과 비교</li><li>PDF 검사 보고서</li><li>우선 지원</li>
+            </ul>
+            <div class="pricing-action pricing-action-disabled">정식 출시 예정</div>
+          </article>
+        </section>
+        <p class="pricing-note public-pricing-note">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. Pro 결제 기능은 정식 출시 전이며, 현재는 결제가 진행되지 않습니다.</p>
+        <footer class="page-footer">
+          <span>© 2026 ServerScope</span>
+          <span>검사 결과는 참고 지표이며 보안 보증을 의미하지 않습니다.</span>
+        </footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
