@@ -132,7 +132,8 @@ class WebApplicationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("서버와", response.text)
         self.assertIn("채널 보기", response.text)
-        self.assertIn("메시지 내용, DM, 첨부파일", response.text)
+        self.assertIn("텍스트 채널을 볼 수 있는 권한", response.text)
+        self.assertIn("메시지 본문, DM, 첨부파일", response.text)
         self.assertIn('action="/invite/continue"', response.text)
 
     def test_invite_post_requires_csrf_and_acknowledgement(self):
