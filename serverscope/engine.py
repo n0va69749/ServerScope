@@ -2,10 +2,18 @@ from __future__ import annotations
 
 from collections import Counter
 
-from .models import AuditFinding, AuditReport, AuditSnapshot, ChannelSnapshot, RoleSnapshot, Severity
+from .models import AuditFinding, AuditReport, AuditSnapshot, ChannelSnapshot, OverwriteSnapshot, RoleSnapshot, Severity
 from .scoring import calculate_score
 
-SCORING_VERSION = "1.2"
+SCORING_VERSION = "1.3"
+CHANNEL_MEMBER_HIGH_RISK_BY_KIND = {
+    "base": frozenset({
+        "manage_channels", "manage_roles", "manage_webhooks",
+        "manage_messages", "mention_everyone",
+    }),
+    "text": frozenset({"manage_threads", "pin_messages"}),
+    "voice": frozenset({"mute_members", "deafen_members", "move_members"}),
+}
 HIGH_RISK_PERMISSIONS = frozenset({
     "administrator", "manage_guild", "manage_roles", "manage_channels",
     "ban_members", "kick_members", "moderate_members", "manage_webhooks",
@@ -32,6 +40,11 @@ PERMISSION_LABELS = {
     "manage_messages": "메시지 관리",
     "view_audit_log": "감사 로그 보기",
     "mention_everyone": "@everyone 및 @here 멘션",
+    "manage_threads": "스레드 관리",
+    "pin_messages": "메시지 고정",
+    "mute_members": "멤버 음소거",
+    "deafen_members": "멤버 헤드셋 해제",
+    "move_members": "음성 채널 멤버 이동",
 }
 
 
@@ -116,6 +129,9 @@ class AuditEngine:
     ) -> None:
         for channel in channels:
             for overwrite in sorted(channel.overwrites, key=lambda item: (item.target_type, item.target_id)):
+                if overwrite.target_type == "member":
+                    self._check_member_channel_overwrite(channel, overwrite, findings)
+                    continue
                 if overwrite.target_type != "role":
                     continue
                 role = roles.get(overwrite.target_id)
@@ -143,6 +159,36 @@ class AuditEngine:
                         {"permissions": elevated, "target_role": role.name,
                          "denied_permissions": sorted(denied & HIGH_RISK_PERMISSIONS)},
                     ))
+
+    def _check_member_channel_overwrite(
+        self, channel: ChannelSnapshot, overwrite: OverwriteSnapshot, findings: list[AuditFinding]
+    ) -> None:
+        # Only flags that Discord documents as applicable to channel overwrites
+        # are considered. Administrator and guild-wide permissions are excluded.
+        kind = channel.kind.casefold()
+        channel_permissions = set(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["base"])
+        if kind in {"text", "news", "forum", "media", "category"}:
+            channel_permissions.update(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["text"])
+        if kind in {"voice", "stage_voice", "category"}:
+            channel_permissions.update(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["voice"])
+
+        elevated = sorted(overwrite.allow & channel_permissions)
+        if not elevated:
+            return
+
+        member_name = overwrite.target_name or f"ID {overwrite.target_id}"
+        findings.append(AuditFinding(
+            "CHANNEL-MEMBER-ELEVATED-OVERWRITE",
+            "특정 멤버에게 개별 채널 권한이 부여됨",
+            f"채널 '{channel.name}'에서 멤버 '{member_name}'에게 높은 권한을 개별적으로 허용하고 있습니다: {', '.join(_permission_labels(elevated))}.",
+            "해당 멤버에게만 별도로 부여한 권한인지 확인하세요. 임시 권한이라면 사용 기간을 정하고, 필요하지 않은 권한은 제거하는 것이 좋습니다.",
+            Severity.HIGH, "member", overwrite.target_id, member_name,
+            {
+                "permissions": elevated,
+                "target_member_id": overwrite.target_id,
+                "target_member_name": overwrite.target_name,
+            },
+        ))
 
     def _check_structure(self, channels: list[ChannelSnapshot], findings: list[AuditFinding]) -> None:
         groups: dict[str, list[ChannelSnapshot]] = {}

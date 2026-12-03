@@ -30,6 +30,12 @@ def _overwrite_snapshot(
         target_type = "role"
     elif isinstance(target, discord.Member):
         target_type = "member"
+    elif isinstance(target, discord.Object):
+        # discord.py returns a type-aware Object when a role/member is not cached.
+        object_type = getattr(target, "type", None)
+        if object_type not in {"role", "member"}:
+            return None
+        target_type = object_type
     else:
         return None
 
@@ -41,11 +47,21 @@ def _overwrite_snapshot(
         elif value is False:
             denied.add(name)
 
+    target_name = None
+    if target_type == "member":
+        display_name = getattr(target, "display_name", None)
+        username = getattr(target, "name", None)
+        if isinstance(display_name, str) and display_name.strip():
+            target_name = display_name.strip()
+        elif isinstance(username, str) and username.strip():
+            target_name = username.strip()
+
     return OverwriteSnapshot(
         target_id=target.id,
         target_type=target_type,
         allow=frozenset(allowed),
         deny=frozenset(denied),
+        target_name=target_name,
     )
 
 
