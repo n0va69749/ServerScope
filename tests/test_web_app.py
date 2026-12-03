@@ -1,6 +1,10 @@
+import base64
+import json
 import os
 import tempfile
 import unittest
+
+from itsdangerous import TimestampSigner
 
 _db_file = tempfile.NamedTemporaryFile(prefix="serverscope-test-", suffix=".db", delete=False)
 _db_file.close()
@@ -8,7 +12,8 @@ os.environ["DATABASE_URL"] = "sqlite:///" + _db_file.name
 os.environ["COOKIE_SECURE"] = "false"
 
 from fastapi.testclient import TestClient
-from serverscope.web.main import app
+from serverscope.web.main import SessionLocal, app, settings
+from serverscope.web.models import User
 
 
 class WebApplicationTests(unittest.TestCase):
@@ -31,7 +36,7 @@ class WebApplicationTests(unittest.TestCase):
             response = client.get("/home")
         self.assertEqual(response.status_code, 200)
         self.assertIn("DISCORD SERVER REVIEW", response.text)
-        self.assertIn("디스코드로 계속하기", response.text)
+        self.assertIn("디스코드 연결 설정 대기 중", response.text)
         self.assertNotIn('id="server-count"', response.text)
 
     def test_public_home_route_renders_public_landing(self):
@@ -39,6 +44,36 @@ class WebApplicationTests(unittest.TestCase):
             response = client.get("/home")
         self.assertEqual(response.status_code, 200)
         self.assertIn("DISCORD SERVER REVIEW", response.text)
+
+    def test_public_home_preserves_authenticated_session(self):
+        user_id = "100000000000000001"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="landing-test",
+                    global_name="Landing Test User",
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+
+            landing = client.get("/home")
+            dashboard = client.get("/")
+
+        self.assertEqual(landing.status_code, 200)
+        self.assertIn("Landing Test User", landing.text)
+        self.assertIn("로그아웃", landing.text)
+        self.assertIn("대시보드로 이동", landing.text)
+        self.assertNotIn('id="server-count"', landing.text)
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn("Landing Test User", dashboard.text)
+        self.assertIn('id="server-count"', dashboard.text)
 
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
