@@ -19,3 +19,6 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 include = ["serverscope*"]
+
+[tool.setuptools.package-data]
+"serverscope.web" = ["templates/*.html", "static/css/*.css", "static/js/*.js"]
