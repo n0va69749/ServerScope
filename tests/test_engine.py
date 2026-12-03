@@ -14,7 +14,7 @@ class AuditEngineTests(unittest.TestCase):
         report = self.engine.run(snapshot)
         self.assertEqual(report.findings[0].severity, Severity.CRITICAL)
         self.assertEqual(report.score, 75)
-        self.assertEqual(report.scoring_version, "1.2")
+        self.assertEqual(report.scoring_version, "1.3")
 
     def test_finding_text_is_korean_and_permissions_are_translated(self):
         snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
@@ -117,6 +117,63 @@ class AuditEngineTests(unittest.TestCase):
             guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
         ))
         self.assertNotIn("CHANNEL-ELEVATED-OVERWRITE", {item.rule_id for item in report.findings})
+
+    def test_member_specific_elevated_channel_permission_is_reported(self):
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(
+                300, "member",
+                allow=frozenset({"manage_messages", "mention_everyone"}),
+                target_name="Nova",
+            ),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", channels=(channel,),
+        ))
+        finding = next(
+            item for item in report.findings
+            if item.rule_id == "CHANNEL-MEMBER-ELEVATED-OVERWRITE"
+        )
+        self.assertEqual(finding.severity, Severity.HIGH)
+        self.assertEqual(finding.resource_type, "member")
+        self.assertEqual(finding.resource_id, 300)
+        self.assertEqual(finding.resource_name, "Nova")
+        self.assertEqual(
+            finding.evidence["permissions"],
+            ["manage_messages", "mention_everyone"],
+        )
+        self.assertIn("Nova", finding.description)
+
+    def test_denied_member_specific_channel_permission_is_not_reported(self):
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(
+                300, "member",
+                deny=frozenset({"manage_messages"}),
+                target_name="Nova",
+            ),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", channels=(channel,),
+        ))
+        self.assertNotIn(
+            "CHANNEL-MEMBER-ELEVATED-OVERWRITE",
+            {item.rule_id for item in report.findings},
+        )
+
+    def test_guild_wide_permissions_are_not_treated_as_channel_member_overwrites(self):
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(
+                300, "member",
+                allow=frozenset({"administrator", "manage_guild", "ban_members"}),
+                target_name="Nova",
+            ),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", channels=(channel,),
+        ))
+        self.assertNotIn(
+            "CHANNEL-MEMBER-ELEVATED-OVERWRITE",
+            {item.rule_id for item in report.findings},
+        )
 
     def test_findings_have_deterministic_order(self):
         snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
