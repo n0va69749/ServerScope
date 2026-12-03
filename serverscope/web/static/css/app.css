@@ -134,8 +134,9 @@ button { font: inherit; }
   .sidebar { position: static; width: 100%; height: auto; padding: 16px 17px 12px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
   .brand { padding: 0 2px; }
   .workspace-label, .sidebar-bottom { display: none; }
-  .side-nav { display: flex; gap: 4px; margin-top: 15px; }
-  .nav-link { min-height: 34px; padding: 0 9px; font-size: 11px; }
+  .side-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 15px; }
+  .nav-link { justify-content: center; min-width: 0; min-height: 34px; gap: 5px; padding: 0 4px; font-size: 11px; white-space: nowrap; }
+  .nav-icon { flex: 0 0 15px; width: 15px; }
   .main-area { margin-left: 0; }
   .topbar { height: 53px; padding: 0 17px; }
   .page-content { padding: 28px 17px 22px; }
