@@ -119,12 +119,28 @@
       return;
     }
     history.innerHTML = audits.map((audit) =>
-      '<div class="history-row"><div class="history-name">' + escapeHtml(audit.guild_name) +
+      '<div class="history-row"><div class="history-main"><div class="history-name">' + escapeHtml(audit.guild_name) +
       '</div><div class="history-date">' + new Date(audit.created_at).toLocaleString('ko-KR') +
-      '</div><div class="history-score">' + (audit.score === null ? '—' : audit.score + '/100') +
-      '</div></div>'
+      '</div></div><div class="history-score">' + (audit.score === null ? '—' : audit.score + '/100') +
+      '</div><button class="history-view-button" type="button" data-audit-result="' + escapeHtml(audit.id) +
+      '">검사 결과 보기 <span aria-hidden="true">↗</span></button></div>'
     ).join('');
   }
+
+  history.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-audit-result]');
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const data = await request('/api/audits/' + encodeURIComponent(button.dataset.auditResult));
+      showReport(data.report);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+      button.innerHTML = '검사 결과 보기 <span aria-hidden="true">↗</span>';
+    }
+  });
 
   list.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-audit]');
@@ -174,6 +190,23 @@
     }
   }
   init();
+
+  const revealTargets = document.querySelectorAll(
+    '.page-heading, .summary-card, .content-section, .server-row, .welcome-panel'
+  );
+  revealTargets.forEach((element) => element.classList.add('reveal'));
+  if ('IntersectionObserver' in window) {
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+    revealTargets.forEach((element) => revealObserver.observe(element));
+  } else {
+    revealTargets.forEach((element) => element.classList.add('is-visible'));
+  }
 
   const logout = document.getElementById('logout-form');
   logout?.addEventListener('submit', (event) => {
