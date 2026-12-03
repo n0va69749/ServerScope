@@ -161,3 +161,24 @@ button { font: inherit; }
   .page-footer { flex-direction: column; margin-top: 38px; }
   .history-date { display: none; }
 }
+
+
+/* Pricing */
+.pricing-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+.pricing-card { display:flex; flex-direction:column; min-height:390px; padding:22px; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+.pricing-card-pro { border-color:#62517f; background:linear-gradient(145deg,#211d2a 0%,#19181f 58%); }
+.pricing-card-top { display:flex; align-items:start; justify-content:space-between; gap:12px; }
+.pricing-name { color:#eeeaf5; font-family:"DM Mono",monospace; font-size:12px; font-weight:500; letter-spacing:1.5px; }
+.pricing-caption { margin-top:7px; color:var(--muted); font-size:10px; }
+.plan-tag { padding:5px 8px; border:1px solid #393641; border-radius:3px; color:#aaa5b3; font-family:"DM Mono",monospace; font-size:9px; letter-spacing:.6px; }
+.plan-tag-pro { border-color:#655480; color:#d4c4f6; background:#30283d; }
+.pricing-price { margin-top:24px; color:#f4f1f8; font-family:"DM Mono",monospace; font-size:31px; letter-spacing:-1.2px; }
+.pricing-price small { color:#898593; font-family:"Manrope","Noto Sans KR",sans-serif; font-size:11px; letter-spacing:0; }
+.pricing-summary { min-height:35px; margin-top:8px; color:#9995a3; font-size:10px; line-height:1.7; }
+.pricing-divider { height:1px; margin:18px 0 14px; background:var(--line); }
+.pricing-features { display:grid; gap:12px; margin:0; padding:0; list-style:none; color:#aaa6b2; font-size:11px; line-height:1.55; }
+.pricing-features li::before { content:"✓"; margin-right:9px; color:#a78bfa; }
+.pricing-features b { color:#e1dce9; font-weight:600; }
+.pricing-foot { margin-top:auto; padding-top:20px; color:#777381; font-size:9px; }
+.pricing-note { margin:12px 1px 0; color:#777381; font-size:9px; line-height:1.7; }
+@media (max-width:650px) { .pricing-grid { grid-template-columns:1fr; } .pricing-card { min-height:0; } .pricing-foot { margin-top:20px; } }
