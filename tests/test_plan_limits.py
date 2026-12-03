@@ -1,0 +1,126 @@
+import unittest
+import uuid
+from datetime import timedelta
+
+from fastapi import HTTPException
+from starlette.requests import Request
+
+from serverscope.web.database import Base
+from serverscope.web.main import SessionLocal, engine, register_guild, run_audit
+from serverscope.web.models import (
+    GuildAccess, RegisteredGuild, User, UserPlan, WorkerGuild, WorkerState, utcnow,
+)
+from serverscope.web.plans import PLAN_LIMITS, get_plan_usage, plan_context, settle_audit_quota
+
+
+def make_request(method="POST", path="/api/test"):
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "https",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "headers": [(b"x-csrf-token", b"test-csrf")],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 443),
+        "session": {"csrf_token": "test-csrf"},
+    })
+
+
+class PlanLimitTests(unittest.TestCase):
+    def setUp(self):
+        Base.metadata.create_all(bind=engine)
+        self.db = SessionLocal()
+        self.user_id = "test" + uuid.uuid4().hex[:16]
+        self.user = User(discord_id=self.user_id, username="Plan test")
+        self.db.add(self.user)
+        self.db.add(WorkerState(id="primary", last_seen_at=utcnow()))
+        for index in range(1, 7):
+            guild_id = str(900000000000000000 + index)
+            self.db.add(GuildAccess(
+                user_id=self.user_id, guild_id=guild_id, name=f"Test guild {index}",
+                owner=True, permissions="0",
+            ))
+            self.db.add(WorkerGuild(guild_id=guild_id, name=f"Test guild {index}"))
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.rollback()
+        self.db.close()
+
+    def test_free_server_registration_cap(self):
+        result = register_guild(
+            "900000000000000001", make_request(), self.user, self.db
+        )
+        self.assertTrue(result["registered"])
+        with self.assertRaises(HTTPException) as raised:
+            register_guild("900000000000000002", make_request(), self.user, self.db)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(PLAN_LIMITS["free"]["servers"], 1)
+
+    def test_free_audit_quota_reserves_inflight_jobs(self):
+        register_guild("900000000000000001", make_request(), self.user, self.db)
+        jobs = []
+        for _ in range(3):
+            jobs.append(run_audit(
+                "900000000000000001", make_request(), self.user, self.db
+            )["job_id"])
+        with self.assertRaises(HTTPException) as raised:
+            run_audit("900000000000000001", make_request(), self.user, self.db)
+        self.assertEqual(raised.exception.status_code, 429)
+
+        # A failed or incomplete audit releases its reservation instead of consuming a use.
+        settle_audit_quota(self.db, jobs[0], consume=False)
+        self.db.commit()
+        run_audit("900000000000000001", make_request(), self.user, self.db)
+        context = plan_context(self.db, self.user_id)
+        usage = get_plan_usage(self.db, self.user_id, context["period_start"])
+        self.assertEqual(usage.used_audits, 0)
+        self.assertEqual(usage.reserved_audits, 3)
+
+        settle_audit_quota(self.db, jobs[1], consume=True)
+        self.db.commit()
+        self.assertEqual(usage.used_audits, 1)
+        self.assertEqual(usage.reserved_audits, 2)
+
+    def test_pro_server_and_audit_limits(self):
+        now = utcnow()
+        self.db.add(UserPlan(
+            user_id=self.user_id, plan="pro", billing_interval="monthly",
+            subscription_status="active",
+            current_period_start=now - timedelta(days=1),
+            current_period_end=now + timedelta(days=29),
+        ))
+        self.db.commit()
+        for index in range(1, 6):
+            register_guild(
+                str(900000000000000000 + index), make_request(), self.user, self.db
+            )
+        with self.assertRaises(HTTPException) as raised:
+            register_guild("900000000000000006", make_request(), self.user, self.db)
+        self.assertEqual(raised.exception.status_code, 403)
+
+        for _ in range(30):
+            run_audit("900000000000000001", make_request(), self.user, self.db)
+        with self.assertRaises(HTTPException) as raised:
+            run_audit("900000000000000001", make_request(), self.user, self.db)
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertEqual(PLAN_LIMITS["pro"]["audits"], 30)
+
+    def test_expired_pro_falls_back_to_free(self):
+        now = utcnow()
+        self.db.add(UserPlan(
+            user_id=self.user_id, plan="pro", billing_interval="yearly",
+            subscription_status="active",
+            current_period_start=now - timedelta(days=400),
+            current_period_end=now - timedelta(days=1),
+        ))
+        self.db.commit()
+        context = plan_context(self.db, self.user_id)
+        self.assertEqual(context["plan"], "free")
+
+
+if __name__ == "__main__":
+    unittest.main()
