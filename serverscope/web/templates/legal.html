@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a14">
+  <title>{{ title }} — ServerScope</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+</head>
+<body class="login-page legal-page">
+  <main class="legal-shell">
+    <a class="login-back" href="/auth/login"><span aria-hidden="true">←</span> 로그인으로 돌아가기</a>
+    <div class="login-eyebrow">{{ eyebrow }}</div>
+    <h1>{{ title }}</h1>
+    <p class="legal-intro">ServerScope 로그인 및 서비스 이용과 관련한 안내입니다.</p>
+    <div class="legal-sections">
+      {% for section in sections %}
+      <section class="legal-section">
+        <h2>{{ section.title }}</h2>
+        <p>{{ section.body }}</p>
+      </section>
+      {% endfor %}
+    </div>
+    <footer class="login-footer">© 2026 ServerScope</footer>
+  </main>
+</body>
+</html>
