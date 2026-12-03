@@ -108,6 +108,7 @@ def build_snapshot(guild: discord.Guild, bot_member: discord.Member) -> AuditSna
         guild_name=guild.name,
         roles=roles,
         channels=tuple(channels),
+        skipped_channels=len(inaccessible),
         member_count=guild.member_count,
         verification_level=_enum_int(guild.verification_level),
         explicit_content_filter=_enum_int(guild.explicit_content_filter),

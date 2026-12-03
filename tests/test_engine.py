@@ -14,7 +14,7 @@ class AuditEngineTests(unittest.TestCase):
         report = self.engine.run(snapshot)
         self.assertEqual(report.findings[0].severity, Severity.CRITICAL)
         self.assertEqual(report.score, 75)
-        self.assertEqual(report.scoring_version, "1.1")
+        self.assertEqual(report.scoring_version, "1.2")
 
     def test_finding_text_is_korean_and_permissions_are_translated(self):
         snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
@@ -56,6 +56,24 @@ class AuditEngineTests(unittest.TestCase):
         self.assertIsNone(report.score)
         self.assertEqual(report.scanned_channels, 0)
         self.assertEqual(report.skipped_channels, 1)
+        self.assertEqual(report.channel_coverage_percent, 0)
+        self.assertIn("SCAN-PARTIAL", {item.rule_id for item in report.findings})
+
+    def test_partial_scan_keeps_confirmed_findings_and_reports_channel_coverage(self):
+        everyone = RoleSnapshot(1, "@everyone", 0, is_everyone=True)
+        visible = ChannelSnapshot(20, "general", "text", overwrites=(
+            OverwriteSnapshot(1, "role", frozenset({"view_channel"})),
+        ))
+        snapshot = AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(everyone,), channels=(visible,),
+            skipped_channels=3, collection_complete=False,
+            collection_notes=("3개 채널에 접근할 수 없습니다.",),
+        )
+        report = self.engine.run(snapshot)
+        self.assertIsNone(report.score)
+        self.assertEqual(report.channel_coverage_percent, 25)
+        self.assertEqual(report.skipped_channels, 3)
+        self.assertIn("CHANNEL-EVERYONE-VIEW", {item.rule_id for item in report.findings})
         self.assertIn("SCAN-PARTIAL", {item.rule_id for item in report.findings})
 
     def test_duplicate_names_are_informational(self):

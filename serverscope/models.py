@@ -46,6 +46,7 @@ class AuditSnapshot:
     guild_name: str
     roles: tuple[RoleSnapshot, ...] = ()
     channels: tuple[ChannelSnapshot, ...] = ()
+    skipped_channels: int = 0
     member_count: Optional[int] = None
     verification_level: Optional[int] = None
     explicit_content_filter: Optional[int] = None
@@ -77,6 +78,7 @@ class AuditReport:
     scanned_roles: int
     scanned_channels: int
     skipped_channels: int
+    channel_coverage_percent: Optional[int]
     collection_complete: bool
     collection_notes: tuple[str, ...]
     scoring_version: str = "1.0"

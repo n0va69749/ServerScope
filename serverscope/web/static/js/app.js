@@ -68,8 +68,11 @@
     const countMarkup = countItems.map(([key, label]) =>
       '<span class="count-pill">' + label + ' ' + Number(report.counts?.[key] || 0) + '</span>'
     ).join('');
+    const coverage = report.channel_coverage_percent;
     const partial = report.collection_complete ? '' :
-      '<div class="partial-note">검사 범위가 완전하지 않습니다. 점수는 산출하지 않았습니다.<br>' +
+      '<div class="partial-note"><strong>부분 검사</strong> · 채널 확인률 ' +
+      (coverage === null || coverage === undefined ? '확인 불가' : Number(coverage) + '%') +
+      '<br>전체 서버 점수는 산출하지 않았습니다. 확인된 범위에서 발견한 항목은 아래에 표시합니다.<br>' +
       (report.collection_notes || []).map(escapeHtml).join('<br>') + '</div>';
     const findings = (report.findings || []).map((item) =>
       '<article class="finding"><div class="finding-title">' + escapeHtml(item.title) +
@@ -85,7 +88,10 @@
       (report.score === null ? '점수 미산출' : '/ 100 · 설정 상태 점수') + '</small></div>' +
       '<div class="report-counts">' + countMarkup + '</div>' +
       '<div class="section-meta">역할 ' + report.scanned_roles + '개 · 채널 ' + report.scanned_channels +
-      '개 · 제외 ' + report.skipped_channels + '개 · 검사 규칙 ' + escapeHtml(report.scoring_version) + '</div>' +
+      '개 · 제외 ' + report.skipped_channels + '개 · 채널 확인률 ' +
+      (report.channel_coverage_percent === null || report.channel_coverage_percent === undefined
+        ? '확인 불가' : Number(report.channel_coverage_percent) + '%') +
+      ' · 검사 규칙 ' + escapeHtml(report.scoring_version) + '</div>' +
       (findings || '<div class="empty-state">발견된 항목이 없습니다.</div>') +
       '</div></section>';
     document.body.append(backdrop);

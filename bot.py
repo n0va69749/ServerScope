@@ -38,6 +38,7 @@ def _serialize_report(report: AuditReport) -> dict:
         "scanned_roles": report.scanned_roles,
         "scanned_channels": report.scanned_channels,
         "skipped_channels": report.skipped_channels,
+        "channel_coverage_percent": report.channel_coverage_percent,
         "counts": report.counts,
         "findings": [
             {
@@ -68,7 +69,9 @@ def _make_report_embed(report: AuditReport) -> discord.Embed:
             f"**설정 상태 점수:** {score_text}\n"
             f"**검사 역할:** {report.scanned_roles}개 · "
             f"**검사 채널:** {report.scanned_channels}개 · "
-            f"**제외 채널:** {report.skipped_channels}개"
+            f"**제외 채널:** {report.skipped_channels}개\n"
+            f"**채널 확인률:** "
+            f"{str(report.channel_coverage_percent) + '%' if report.channel_coverage_percent is not None else '확인 불가'}"
         ),
         color=discord.Color.blurple(),
     )

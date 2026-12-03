@@ -5,7 +5,7 @@ from collections import Counter
 from .models import AuditFinding, AuditReport, AuditSnapshot, ChannelSnapshot, RoleSnapshot, Severity
 from .scoring import calculate_score
 
-SCORING_VERSION = "1.1"
+SCORING_VERSION = "1.2"
 HIGH_RISK_PERMISSIONS = frozenset({
     "administrator", "manage_guild", "manage_roles", "manage_channels",
     "ban_members", "kick_members", "moderate_members", "manage_webhooks",
@@ -49,7 +49,12 @@ class AuditEngine:
             (channel for channel in snapshot.channels if channel.visible_to_bot),
             key=lambda channel: channel.id,
         )
-        skipped_channels = len(snapshot.channels) - len(scanned_channels)
+        skipped_channels = snapshot.skipped_channels + len(snapshot.channels) - len(scanned_channels)
+        total_channels = len(scanned_channels) + skipped_channels
+        channel_coverage_percent = (
+            round(len(scanned_channels) * 100 / total_channels)
+            if total_channels else None
+        )
 
         self._check_privileged_roles(snapshot.roles, findings)
         self._check_channel_overwrites(scanned_channels, role_by_id, findings)
@@ -83,6 +88,7 @@ class AuditEngine:
             scanned_roles=len(snapshot.roles),
             scanned_channels=len(scanned_channels),
             skipped_channels=skipped_channels,
+            channel_coverage_percent=channel_coverage_percent,
             collection_complete=snapshot.collection_complete,
             collection_notes=snapshot.collection_notes,
             scoring_version=SCORING_VERSION,
