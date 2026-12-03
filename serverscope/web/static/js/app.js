@@ -182,7 +182,7 @@
     await loadHistory();
   }
 
-  history.addEventListener('click', async (event) => {
+  history?.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-audit-result]');
     if (!button) return;
     button.disabled = true;
@@ -197,7 +197,7 @@
     }
   });
 
-  list.addEventListener('click', async (event) => {
+  list?.addEventListener('click', async (event) => {
     const registerButton = event.target.closest('[data-register]');
     const unregisterButton = event.target.closest('[data-unregister]');
     if (registerButton || unregisterButton) {
@@ -261,6 +261,8 @@
   });
 
   async function init() {
+    // The public landing page has no dashboard widgets; still allow the account toolbar below to initialize.
+    if (!list || !history || !counts.servers || !counts.connected || !counts.last) return;
     try {
       await refreshDashboard();
     } catch (error) {
