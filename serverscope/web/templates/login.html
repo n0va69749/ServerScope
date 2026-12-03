@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a14">
+  <meta name="description" content="Discord 계정으로 ServerScope에 로그인합니다.">
+  <title>로그인 — ServerScope</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-hero" aria-label="ServerScope 소개">
+      <div class="login-hero-top">
+        <a class="login-brand" href="/home" aria-label="ServerScope 홈으로 이동">
+          <span class="brand-mark"><span></span><span></span><span></span></span>
+          <span>server<span class="brand-light">scope</span></span>
+        </a>
+        <span class="login-account-tag">ACCOUNT</span>
+      </div>
+      <div class="login-hero-copy">
+        <div class="login-hero-kicker">DISCORD SERVER REVIEW</div>
+        <h2>하나의 계정으로<br><span>서버 상태를 확인하세요.</span></h2>
+      </div>
+      <div class="login-hero-orbit" aria-hidden="true"><span></span><span></span><i></i></div>
+    </section>
+
+    <a class="login-back" href="/home"><span aria-hidden="true">←</span> ServerScope 홈으로</a>
+
+    <section class="login-content">
+      <div class="login-eyebrow">SERVERSCOPE ACCOUNT</div>
+      <h1>ServerScope에 로그인</h1>
+      <p class="login-description">Discord 계정으로 서버 점검 대시보드에 접속하세요.</p>
+
+      {% if error %}
+      <div class="login-error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form class="login-form" method="post" action="/auth/login">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="login-consent" for="login-consent">
+          <input id="login-consent" name="consent" value="accepted" type="checkbox" required>
+          <span class="login-consent-text">
+            <a href="/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</a> 및
+            <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 확인했습니다.
+          </span>
+        </label>
+
+        {% if oauth_ready %}
+        <button class="discord-login-button" type="submit">
+          <span class="discord-login-main">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 5.3a18.1 18.1 0 0 0-4.5-1.4l-.6 1.2a16.7 16.7 0 0 0-5.1 0l-.6-1.2a18 18 0 0 0-4.5 1.4C1.6 9.5.8 13.6 1.2 17.7a18.2 18.2 0 0 0 5.5 2.8l1.2-1.9-1.9-.9.5-.4c3.7 1.7 7.7 1.7 11.3 0l.5.4-1.9.9 1.2 1.9a18.2 18.2 0 0 0 5.5-2.8c.5-4.8-.8-8.8-3.4-12.4ZM8.8 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+            <span>Discord로 계속하기</span>
+          </span>
+          <span class="discord-login-arrow" aria-hidden="true">↗</span>
+        </button>
+        {% else %}
+        <button class="discord-login-button" type="button" disabled>
+          <span class="discord-login-main">Discord 로그인 설정 대기 중</span>
+          <span class="discord-login-arrow" aria-hidden="true">↗</span>
+        </button>
+        <p class="login-setup-note">운영 환경의 Discord OAuth 설정이 완료되면 로그인을 사용할 수 있습니다.</p>
+        {% endif %}
+      </form>
+
+      <div class="login-security-note">
+        <span class="login-security-icon" aria-hidden="true">♢</span>
+        <span>로그인은 Discord 공식 인증 페이지에서 진행됩니다. ServerScope는 Discord 비밀번호를 수집하지 않습니다.</span>
+      </div>
+    </section>
+
+    <footer class="login-footer">© 2026 ServerScope</footer>
+  </main>
+</body>
+</html>
