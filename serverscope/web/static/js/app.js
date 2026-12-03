@@ -253,7 +253,7 @@
       }
       if (!result) throw new Error('검사 응답이 지연되고 있습니다. 잠시 후 검사 기록을 새로고침해 주세요.');
       showReport(result.report);
-      toast(result.report.collection_complete ? '검사 결과를 저장했습니다.' : '부분 검사 결과를 저장했습니다. 검사 횟수는 차감되지 않았습니다.');
+      toast(result.report.collection_complete ? '검사 결과를 저장했습니다. 검사 1회가 차감되었습니다.' : '부분 검사 결과를 저장했습니다. 검사 1회가 차감되었습니다.');
       await refreshDashboard();
     } catch (error) {
       toast(error.message);

@@ -499,8 +499,9 @@ async def worker_complete(job_id: str, request: Request, db: Session = Depends(g
         score=score,
         result_json=job.result_json,
     ))
-    # Only a complete collection consumes an audit. Partial reports remain visible but release the reservation.
-    settle_audit_quota(db, job.id, consume=report.get("collection_complete") is True)
+    # Any valid report consumes one audit, including partial coverage.
+    # Only jobs that fail before producing a report release the reservation.
+    settle_audit_quota(db, job.id, consume=True)
     db.commit()
     return {"ok": True, "status": "completed"}
 
