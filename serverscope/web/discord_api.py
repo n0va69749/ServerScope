@@ -36,7 +36,7 @@ class DiscordBotClient:
         if response.status_code == 403:
             raise DiscordAPIError("봇이 서버 설정을 읽을 권한이 없습니다.")
         if response.status_code == 429:
-            raise DiscordAPIError("Discord API 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.")
+            raise DiscordAPIError("디스코드 API 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.")
         if response.is_error:
             raise DiscordAPIError(f"디스코드 API 오류가 발생했습니다. (코드: {response.status_code})")
         return response.json()
