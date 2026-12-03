@@ -104,7 +104,7 @@ async def serverscope_audit(interaction: discord.Interaction) -> None:
 
     guild = interaction.guild
     if guild is None or bot.user is None:
-        await interaction.followup.send("이 명령어는 디스코드 디스코드 서버 안에서만 사용할 수 있어.", ephemeral=True)
+        await interaction.followup.send("이 명령어는 디스코드 서버 안에서만 사용할 수 있어.", ephemeral=True)
         return
 
     bot_member = guild.get_member(bot.user.id)
