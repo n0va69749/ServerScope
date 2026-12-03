@@ -16,6 +16,15 @@ class AuditEngineTests(unittest.TestCase):
         self.assertEqual(report.score, 75)
         self.assertEqual(report.scoring_version, "1.1")
 
+    def test_finding_text_is_korean_and_permissions_are_translated(self):
+        snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
+            RoleSnapshot(10, "Staff", 2, frozenset({"administrator", "manage_roles"})),
+        ))
+        finding = self.engine.run(snapshot).findings[0]
+        self.assertEqual(finding.title, "높은 권한이 부여된 역할")
+        self.assertIn("관리자", finding.description)
+        self.assertIn("역할 관리", finding.description)
+
     def test_managed_role_is_skipped(self):
         snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
             RoleSnapshot(10, "Integration", 2, frozenset({"administrator"}), managed=True),
