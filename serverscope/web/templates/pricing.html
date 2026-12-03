@@ -46,7 +46,7 @@
             <h1>요금제</h1>
             <p class="page-description">서버 규모와 운영 방식에 맞는 플랜을 선택하세요.</p>
           </div>
-          <div class="heading-date">월간 구독</div>
+          <div class="heading-date">월간 · 연간 구독 선택</div>
         </div>
         <section class="pricing-grid public-pricing-grid">
           <article class="pricing-card">
@@ -62,7 +62,13 @@
           </article>
           <article class="pricing-card pricing-card-pro">
             <div class="pricing-card-top"><div><div class="pricing-name">PRO</div><div class="pricing-caption">여러 서버를 관리하는 운영자</div></div><span class="plan-tag plan-tag-pro">PRO</span></div>
-            <div class="pricing-price">₩4,900 <small>/ 월</small></div>
+            <div class="pricing-period-switch" role="group" aria-label="구독 기간 선택">
+              <button class="pricing-period-button active" type="button" data-period="monthly" aria-pressed="true">월간</button>
+              <button class="pricing-period-button" type="button" data-period="yearly" aria-pressed="false">연간</button>
+            </div>
+            <div class="pricing-price"><span id="pro-price">₩4,900</span> <small id="pro-period">/ 월</small></div>
+            <div class="pricing-billing-detail" id="pro-billing-detail" aria-live="polite">매월 결제</div>
+            <div class="pricing-discount" id="pro-discount" hidden>월간 결제 대비 약 40% 할인 · 연 ₩23,800 절약</div>
             <div class="pricing-summary">여러 서버의 상태와 검사 이력을 한곳에서 관리하세요.</div>
             <div class="pricing-divider"></div>
             <ul class="pricing-features">
@@ -73,7 +79,7 @@
             <div class="pricing-action pricing-action-disabled">정식 출시 예정</div>
           </article>
         </section>
-        <p class="pricing-note public-pricing-note">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. Pro 결제 기능은 정식 출시 전이며, 현재는 결제가 진행되지 않습니다.</p>
+        <p class="pricing-note public-pricing-note">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. 연간 요금은 12개월 기준 ₩35,000이며, 월간 요금 대비 약 40% 저렴합니다. Pro 결제 기능은 정식 출시 전이며, 현재는 결제가 진행되지 않습니다.</p>
         <footer class="page-footer">
           <span>© 2026 ServerScope</span>
           <span>검사 결과는 참고 지표이며 보안 보증을 의미하지 않습니다.</span>
@@ -81,5 +87,29 @@
       </section>
     </main>
   </div>
+  <script>
+    (() => {
+      const buttons = document.querySelectorAll(".pricing-period-button");
+      const price = document.getElementById("pro-price");
+      const period = document.getElementById("pro-period");
+      const detail = document.getElementById("pro-billing-detail");
+      const discount = document.getElementById("pro-discount");
+
+      buttons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const yearly = button.dataset.period === "yearly";
+          buttons.forEach((item) => {
+            const active = item === button;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-pressed", String(active));
+          });
+          price.textContent = yearly ? "₩35,000" : "₩4,900";
+          period.textContent = yearly ? "/ 년" : "/ 월";
+          detail.textContent = yearly ? "월 환산 약 ₩2,917 · 연 1회 결제" : "매월 결제";
+          discount.hidden = !yearly;
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
