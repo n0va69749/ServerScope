@@ -251,6 +251,52 @@ def pricing(request: Request):
     )
 
 
+@app.get("/invite", response_class=HTMLResponse)
+def invite_page(request: Request):
+    invite_url = bot_invite_url()
+    return templates.TemplateResponse(
+        request=request,
+        name="invite.html",
+        context={
+            "csrf": csrf_token(request),
+            "invite_ready": bool(invite_url),
+            "error": None,
+        },
+    )
+
+
+@app.post("/invite/continue")
+async def invite_continue(request: Request):
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/x-www-form-urlencoded":
+        raise HTTPException(status_code=415, detail="지원하지 않는 초대 요청 형식입니다.")
+    body = await request.body()
+    if len(body) > 8192:
+        raise HTTPException(status_code=413, detail="초대 요청이 너무 큽니다.")
+    form = parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
+    expected = request.session.get("csrf_token", "")
+    supplied = form.get("csrf", [""])[0]
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
+
+    if form.get("invite_ack", [""])[0] != "accepted":
+        return templates.TemplateResponse(
+            request=request,
+            name="invite.html",
+            context={
+                "csrf": csrf_token(request),
+                "invite_ready": bool(bot_invite_url()),
+                "error": "봇이 요청하는 권한 안내를 확인해 주세요.",
+            },
+            status_code=400,
+        )
+
+    invite_url = bot_invite_url()
+    if not invite_url:
+        raise HTTPException(status_code=503, detail="Discord 봇 초대 설정이 완료되지 않았습니다.")
+    return RedirectResponse(invite_url, status_code=302)
+
+
 @app.get("/auth/login", response_class=HTMLResponse)
 def login(request: Request, db: Session = Depends(get_db)):
     user_id = request.session.get("user_id")
