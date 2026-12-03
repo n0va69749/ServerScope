@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -74,3 +74,47 @@ class WorkerGuild(Base):
     guild_id: Mapped[str] = mapped_column(String(24), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class UserPlan(Base):
+    __tablename__ = "web_user_plans"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), primary_key=True)
+    plan: Mapped[str] = mapped_column(String(12), default="free", nullable=False)
+    billing_interval: Mapped[str] = mapped_column(String(12), default="monthly", nullable=False)
+    subscription_status: Mapped[str] = mapped_column(String(20), default="inactive", nullable=False)
+    current_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class RegisteredGuild(Base):
+    __tablename__ = "web_registered_guilds"
+    __table_args__ = (UniqueConstraint("user_id", "guild_id", name="uq_registered_user_guild"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), index=True)
+    guild_id: Mapped[str] = mapped_column(String(24), index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PlanUsage(Base):
+    __tablename__ = "web_plan_usage"
+    __table_args__ = (UniqueConstraint("user_id", "period_start", name="uq_plan_usage_user_period"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), index=True)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_audits: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    reserved_audits: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class AuditQuotaReservation(Base):
+    __tablename__ = "web_audit_quota_reservations"
+
+    job_id: Mapped[str] = mapped_column(ForeignKey("web_audit_jobs.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), index=True)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="reserved", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
