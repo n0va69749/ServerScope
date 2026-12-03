@@ -35,8 +35,8 @@ Windows PowerShell:
 
 환경변수:
 
-    DISCORD_CLIENT_ID=Discord 애플리케이션 클라이언트 ID
-    DISCORD_CLIENT_SECRET=Discord OAuth2 클라이언트 시크릿
+    DISCORD_CLIENT_ID=디스코드 애플리케이션 클라이언트 ID
+    DISCORD_CLIENT_SECRET=디스코드 OAuth2 클라이언트 시크릿
     DISCORD_REDIRECT_URI=https://서비스도메인/auth/callback
     DISCORD_BOT_TOKEN=디스코드 봇 토큰
     SESSION_SECRET=최소 32자 이상의 임의 비밀값
@@ -68,9 +68,9 @@ Windows PowerShell:
 
 - OAuth access token은 데이터베이스나 브라우저 쿠키에 저장하지 않습니다.
 - 브라우저 세션에는 사용자 식별자와 CSRF/OAuth state만 서명하여 저장합니다.
-- 서버 목록은 Discord OAuth 결과 중 소유자 또는 Manage Server 권한이 확인된 서버만 저장합니다.
+- 서버 목록은 디스코드 OAuth 결과 중 소유자 또는 Manage Server 권한이 확인된 서버만 저장합니다.
 - 검사 시 디스코드 서버 설정 메타데이터와 권한 덮어쓰기만 읽습니다. 메시지 내용, DM, 첨부파일은 수집하지 않습니다.
-- 검사 기록은 해당 Discord 사용자 계정에 귀속됩니다.
+- 검사 기록은 해당 디스코드 사용자 계정에 귀속됩니다.
 - 봇이 볼 수 없는 채널이 있으면 검사 범위가 불완전하다고 표시하고 점수를 산출하지 않습니다.
 - 검사 기능은 서버 설정을 변경하지 않습니다.
 
@@ -84,7 +84,7 @@ Windows PowerShell:
 
 ## 현재 제한 사항
 
-- Discord 권한 검사는 봇의 역할과 채널 덮어쓰기를 기준으로 한 유효 접근 추정입니다. 디스코드의 모든 권한 예외와 향후 API 변경을 완전히 대체하지 않습니다.
+- 디스코드 권한 검사는 봇의 역할과 채널 덮어쓰기를 기준으로 한 유효 접근 추정입니다. 디스코드의 모든 권한 예외와 향후 API 변경을 완전히 대체하지 않습니다.
 - 스레드 및 모든 서버 보안 설정은 아직 검사하지 않습니다.
 - 점수는 휴리스틱 지표이며 보안 인증이나 보증이 아닙니다.
 - 구독 결제, 요금제 제한, 관리자용 운영 도구는 후속 단계에서 구현합니다.
