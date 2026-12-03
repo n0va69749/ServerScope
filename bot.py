@@ -33,7 +33,7 @@ def _make_report_embed(report: AuditReport) -> discord.Embed:
         score_text = f"{report.score}/100"
 
     embed = discord.Embed(
-        title=f"ServerScope 검사 결과 · {report.guild_name}",
+        title=f"서버스코프 검사 결과 · {report.guild_name}",
         description=(
             f"**설정 상태 점수:** {score_text}\n"
             f"**검사 역할:** {report.scanned_roles}개 · "
@@ -69,7 +69,7 @@ def _make_report_embed(report: AuditReport) -> discord.Embed:
 
     remaining = len(report.findings) - min(len(report.findings), 8)
     if remaining > 0:
-        embed.add_field(name="추가 항목", value=f"그 외 {remaining}개 항목은 후속 대시보드에서 확인할 수 있도록 확장 예정이야.", inline=False)
+        embed.add_field(name="추가 항목", value=f"그 외 {remaining}개 항목은 이 메시지에 표시되지 않았어.", inline=False)
 
     if not report.collection_complete:
         notes = "\n".join(f"• {note}" for note in report.collection_notes[:3])
@@ -100,7 +100,7 @@ async def serverscope_audit(interaction: discord.Interaction) -> None:
 
     guild = interaction.guild
     if guild is None or bot.user is None:
-        await interaction.followup.send("서버에서만 사용할 수 있는 명령어야.", ephemeral=True)
+        await interaction.followup.send("이 명령어는 디스코드 디스코드 서버 안에서만 사용할 수 있어.", ephemeral=True)
         return
 
     bot_member = guild.get_member(bot.user.id)
@@ -109,7 +109,7 @@ async def serverscope_audit(interaction: discord.Interaction) -> None:
             bot_member = await guild.fetch_member(bot.user.id)
         except discord.HTTPException:
             await interaction.followup.send(
-                "봇 멤버 정보를 가져오지 못했어. 잠시 후 다시 시도해줘.",
+                "봇의 서버 멤버 정보를 가져오지 못했어. 잠시 후 다시 시도해 줘.",
                 ephemeral=True,
             )
             return
@@ -121,7 +121,7 @@ async def serverscope_audit(interaction: discord.Interaction) -> None:
     except Exception:
         log.exception("서버 검사에 실패했습니다. 서버 ID=%s", guild.id)
         await interaction.followup.send(
-            "검사 중 오류가 발생했어. 서버 관리자에게 로그 확인을 요청해줘.",
+            "검사 중 오류가 발생했어. 서버 관리자에게 로그 확인을 요청해 줘.",
             ephemeral=True,
         )
 
@@ -133,10 +133,10 @@ async def serverscope_audit_error(
     if isinstance(error, app_commands.MissingPermissions):
         message = "이 명령어는 서버 관리 권한이 있는 사람만 사용할 수 있어."
     elif isinstance(error, app_commands.NoPrivateMessage):
-        message = "서버 안에서만 사용할 수 있어."
+        message = "디스코드 서버 안에서만 사용할 수 있어."
     else:
         log.error("명령어 처리 오류: %s", error)
-        message = "명령어 처리 중 오류가 발생했어."
+        message = "명령어를 처리하는 중 오류가 발생했어."
 
     if interaction.response.is_done():
         await interaction.followup.send(message, ephemeral=True)
@@ -148,8 +148,8 @@ def main() -> None:
     token = os.getenv("DISCORD_TOKEN") or os.getenv("DISCORD_BOT_TOKEN")
     if not token:
         raise RuntimeError(
-            "DISCORD_TOKEN 또는 DISCORD_BOT_TOKEN 환경변수가 설정되지 않았어. "
-            "CoreLab 환경변수 또는 .env 파일을 확인해줘."
+            "DISCORD_TOKEN 또는 DISCORD_BOT_TOKEN 환경 변수가 설정되지 않았어. "
+            "CoreLab 환경 변수 또는 .env 파일을 확인해 줘."
         )
     bot.run(token)
 
