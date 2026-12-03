@@ -87,9 +87,9 @@ def _make_report_embed(report: AuditReport) -> discord.Embed:
 async def on_ready() -> None:
     try:
         synced = await bot.tree.sync()
-        log.info("Logged in as %s; synced %d application commands.", bot.user, len(synced))
+        log.info("%s 로그인 완료 · 슬래시 명령어 %d개 동기화 완료", bot.user, len(synced))
     except discord.HTTPException:
-        log.exception("Failed to sync application commands.")
+        log.exception("슬래시 명령어 동기화에 실패했습니다.")
 
 
 @bot.tree.command(name="serverscope-audit", description="현재 서버의 역할 및 채널 권한 설정을 검사합니다.")
@@ -119,7 +119,7 @@ async def serverscope_audit(interaction: discord.Interaction) -> None:
         report = engine.run(snapshot)
         await interaction.followup.send(embed=_make_report_embed(report), ephemeral=True)
     except Exception:
-        log.exception("Audit failed for guild_id=%s", guild.id)
+        log.exception("서버 검사에 실패했습니다. 서버 ID=%s", guild.id)
         await interaction.followup.send(
             "검사 중 오류가 발생했어. 서버 관리자에게 로그 확인을 요청해줘.",
             ephemeral=True,
@@ -135,7 +135,7 @@ async def serverscope_audit_error(
     elif isinstance(error, app_commands.NoPrivateMessage):
         message = "서버 안에서만 사용할 수 있어."
     else:
-        log.error("Application command error: %s", error)
+        log.error("명령어 처리 오류: %s", error)
         message = "명령어 처리 중 오류가 발생했어."
 
     if interaction.response.is_done():
