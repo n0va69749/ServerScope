@@ -7,6 +7,40 @@ from serverscope.discord_adapter import build_snapshot
 
 
 class DiscordAdapterTests(unittest.TestCase):
+    def test_build_snapshot_counts_inaccessible_channels(self):
+        visible = MagicMock(spec=discord.TextChannel)
+        visible.id = 20
+        visible.name = "general"
+        visible.type = discord.ChannelType.text
+        visible.category_id = None
+        visible.nsfw = False
+        visible.permissions_for.return_value = discord.Permissions(view_channel=True)
+        visible.overwrites = {}
+
+        hidden = MagicMock(spec=discord.TextChannel)
+        hidden.id = 21
+        hidden.name = "private"
+        hidden.type = discord.ChannelType.text
+        hidden.permissions_for.return_value = discord.Permissions(view_channel=False)
+
+        guild = MagicMock(spec=discord.Guild)
+        guild.id = 100
+        guild.name = "Example"
+        guild.roles = []
+        guild.channels = [visible, hidden]
+        guild.member_count = 5
+        guild.verification_level = discord.VerificationLevel.low
+        guild.explicit_content_filter = discord.ContentFilter.no_role
+        guild.mfa_level = 0
+
+        bot_member = MagicMock(spec=discord.Member)
+        snapshot = build_snapshot(guild, bot_member)
+
+        self.assertEqual(len(snapshot.channels), 1)
+        self.assertEqual(snapshot.skipped_channels, 1)
+        self.assertFalse(snapshot.collection_complete)
+        self.assertEqual(len(snapshot.collection_notes), 1)
+
     def test_build_snapshot_collects_roles_and_visible_channels(self):
         everyone = MagicMock(spec=discord.Role)
         everyone.id = 1
