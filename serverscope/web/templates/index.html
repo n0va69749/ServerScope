@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf }}">
   <meta name="theme-color" content="#111116">
-  <title>ServerScope — Discord 서버 진단</title>
+  <title>ServerScope — 디스코드 서버 진단</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -51,9 +51,9 @@
           <div>
             <div class="eyebrow">서버 상태 / 개요</div>
             <h1>서버 개요</h1>
-            <p class="page-description">Discord 서버의 권한과 주요 설정을 한곳에서 점검하세요.</p>
+            <p class="page-description">디스코드 서버의 권한과 주요 설정을 한곳에서 점검하세요.</p>
           </div>
-          <div class="heading-date"><span class="live-dot"></span> 실시간 연결 상태</div>
+          <div class="heading-date"><span class="live-dot"></span> 연결 상태</div>
         </div>
 
         {% if not user %}
@@ -65,8 +65,8 @@
             {% if oauth_ready %}
             <a class="primary-button" href="/auth/login"><span class="discord-mark">◈</span> 디스코드로 계속하기 <span class="button-arrow">↗</span></a>
             {% else %}
-            <button class="primary-button" type="button" disabled>Discord 연결 설정 대기 중</button>
-            <p class="setup-note">운영 환경에 Discord OAuth 환경변수를 설정하면 로그인을 사용할 수 있습니다.</p>
+            <button class="primary-button" type="button" disabled>디스코드 연결 설정 대기 중</button>
+            <p class="setup-note">운영 환경에 디스코드 로그인 환경 설정를 설정하면 로그인을 사용할 수 있습니다.</p>
             {% endif %}
           </div>
           <div class="welcome-art" aria-hidden="true">
@@ -81,7 +81,7 @@
           <article class="summary-card">
             <div class="card-label">관리 가능한 서버</div>
             <div class="summary-value" id="server-count">—</div>
-            <div class="summary-foot">Discord 계정 권한 기준</div>
+            <div class="summary-foot">디스코드 계정 권한 기준</div>
           </article>
           <article class="summary-card">
             <div class="card-label">봇 연결 서버</div>
