@@ -5,7 +5,7 @@ import hmac
 import json
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -18,11 +18,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from serverscope import AuditEngine
 from .config import Settings
 from .database import Base, build_database
-from .discord_api import DiscordAPIError, DiscordBotClient, MANAGE_GUILD, ADMINISTRATOR
-from .models import AuditRun, GuildAccess, User
+from .discord_api import MANAGE_GUILD, ADMINISTRATOR
+from .models import AuditJob, AuditRun, GuildAccess, User, WorkerGuild, WorkerState, utcnow
 
 ROOT = Path(__file__).resolve().parent
 settings = Settings.from_env()
@@ -80,6 +79,27 @@ def require_csrf(request: Request) -> None:
         raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
 
 
+def require_worker(request: Request) -> None:
+    expected = settings.bot_api_secret
+    supplied = request.headers.get("authorization", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="CoreLab 연동용 BOT_API_SECRET 설정이 필요합니다.")
+    if not supplied.startswith("Bearer ") or not hmac.compare_digest(
+        expected, supplied.removeprefix("Bearer ").strip()
+    ):
+        raise HTTPException(status_code=401, detail="작업자 인증에 실패했습니다.")
+
+
+def _worker_online(db: Session) -> bool:
+    state = db.get(WorkerState, "primary")
+    if state is None:
+        return False
+    last_seen = state.last_seen_at
+    if last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=timezone.utc)
+    return (utcnow() - last_seen).total_seconds() <= 30
+
+
 def oauth_url(state: str) -> str:
     query = urlencode({
         "client_id": settings.discord_client_id,
@@ -103,11 +123,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={
-            "user": user,
-            "csrf": csrf_token(request),
-            "oauth_ready": settings.oauth_ready,
-        },
+        context={"user": user, "csrf": csrf_token(request), "oauth_ready": settings.oauth_ready},
     )
 
 
@@ -159,7 +175,7 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
     user.username = profile.get("username", "Discord user")
     user.global_name = profile.get("global_name")
     user.avatar = profile.get("avatar")
-    user.updated_at = datetime.now(timezone.utc)
+    user.updated_at = utcnow()
 
     db.execute(delete(GuildAccess).where(GuildAccess.user_id == user_id))
     for guild in guilds:
@@ -172,7 +188,7 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
                 icon=guild.get("icon"),
                 owner=bool(guild.get("owner")),
                 permissions=str(permissions),
-                updated_at=datetime.now(timezone.utc),
+                updated_at=utcnow(),
             ))
     db.commit()
 
@@ -210,26 +226,18 @@ def _guild_access(db: Session, user: User, guild_id: str) -> GuildAccess:
     return access
 
 
-def _bot_client() -> DiscordBotClient:
-    try:
-        return DiscordBotClient(settings.discord_bot_token)
-    except DiscordAPIError as exc:
-        raise HTTPException(status_code=503, detail="봇 토큰 설정이 필요합니다.") from exc
-
-
 @app.get("/api/guilds")
 def api_guilds(user: User = Depends(current_user), db: Session = Depends(get_db)):
     guilds = db.scalars(
         select(GuildAccess).where(GuildAccess.user_id == user.discord_id).order_by(GuildAccess.name)
     ).all()
-    client = None
-    try:
-        if settings.discord_bot_token:
-            client = _bot_client()
-        result = []
-        for guild in guilds:
-            installed = client.is_in_guild(guild.guild_id) if client else False
-            result.append({
+    online = _worker_online(db)
+    installed_ids = set()
+    if online:
+        installed_ids = set(db.scalars(select(WorkerGuild.guild_id)).all())
+    return {
+        "guilds": [
+            {
                 "id": guild.guild_id,
                 "name": guild.name,
                 "icon": (
@@ -237,43 +245,122 @@ def api_guilds(user: User = Depends(current_user), db: Session = Depends(get_db)
                     if guild.icon else None
                 ),
                 "owner": guild.owner,
-                "bot_installed": installed,
-            })
-        return {"guilds": result}
-    except DiscordAPIError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    finally:
-        if client:
-            client.close()
-
-
-def _serialize_report(report) -> dict:
-    return {
-        "guild_id": str(report.guild_id),
-        "guild_name": report.guild_name,
-        "score": report.score,
-        "scoring_version": report.scoring_version,
-        "collection_complete": report.collection_complete,
-        "collection_notes": list(report.collection_notes),
-        "scanned_roles": report.scanned_roles,
-        "scanned_channels": report.scanned_channels,
-        "skipped_channels": report.skipped_channels,
-        "counts": report.counts,
-        "findings": [
-            {
-                "rule_id": item.rule_id,
-                "title": item.title,
-                "description": item.description,
-                "recommendation": item.recommendation,
-                "severity": item.severity.value,
-                "resource_type": item.resource_type,
-                "resource_id": item.resource_id,
-                "resource_name": item.resource_name,
-                "evidence": item.evidence,
+                "bot_installed": online and guild.guild_id in installed_ids,
             }
-            for item in report.findings
+            for guild in guilds
         ],
+        "worker_online": online,
     }
+
+
+@app.post("/internal/worker/poll")
+async def worker_poll(request: Request, db: Session = Depends(get_db)):
+    require_worker(request)
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="잘못된 JSON 요청입니다.") from exc
+
+    raw_guilds = payload.get("guilds", []) if isinstance(payload, dict) else []
+    if not isinstance(raw_guilds, list) or len(raw_guilds) > 2500:
+        raise HTTPException(status_code=400, detail="서버 목록 형식이 올바르지 않습니다.")
+
+    now = utcnow()
+    state = db.get(WorkerState, "primary")
+    if state is None:
+        state = WorkerState(id="primary", last_seen_at=now)
+        db.add(state)
+    else:
+        state.last_seen_at = now
+
+    normalized_guilds: dict[str, str] = {}
+    for item in raw_guilds:
+        if not isinstance(item, dict):
+            continue
+        guild_id = str(item.get("id", ""))
+        name = str(item.get("name", "알 수 없는 서버"))[:100]
+        if guild_id.isdigit():
+            normalized_guilds[guild_id] = name
+
+    db.execute(delete(WorkerGuild))
+    for guild_id, name in normalized_guilds.items():
+        db.add(WorkerGuild(guild_id=guild_id, name=name, updated_at=now))
+
+    stale_before = now - timedelta(minutes=2)
+    stale_jobs = db.scalars(
+        select(AuditJob).where(
+            AuditJob.status == "processing",
+            AuditJob.claimed_at.is_not(None),
+            AuditJob.claimed_at < stale_before,
+        )
+    ).all()
+    for stale_job in stale_jobs:
+        stale_job.status = "queued"
+        stale_job.claimed_at = None
+        stale_job.updated_at = now
+
+    job = db.scalar(
+        select(AuditJob).where(AuditJob.status == "queued").order_by(AuditJob.created_at).limit(1)
+    )
+    if job is not None:
+        job.status = "processing"
+        job.claimed_at = now
+        job.updated_at = now
+
+    db.commit()
+    if job is None:
+        return {"job": None}
+    return {"job": {"id": job.id, "guild_id": job.guild_id}}
+
+
+@app.post("/internal/worker/jobs/{job_id}/complete")
+async def worker_complete(job_id: str, request: Request, db: Session = Depends(get_db)):
+    require_worker(request)
+    job = db.get(AuditJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="검사 작업을 찾을 수 없습니다.")
+    if job.status == "completed":
+        return {"ok": True, "status": "completed"}
+    if job.status != "processing":
+        raise HTTPException(status_code=409, detail="현재 처리 중인 작업이 아닙니다.")
+
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="잘못된 JSON 요청입니다.") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="요청 형식이 올바르지 않습니다.")
+
+    error = payload.get("error")
+    if error:
+        job.status = "failed"
+        job.error = str(error)[:500]
+        job.updated_at = utcnow()
+        db.commit()
+        return {"ok": True, "status": "failed"}
+
+    report = payload.get("report")
+    if not isinstance(report, dict) or str(report.get("guild_id", "")) != job.guild_id:
+        raise HTTPException(status_code=400, detail="검사 결과의 서버 정보가 일치하지 않습니다.")
+    guild_name = str(report.get("guild_name", "알 수 없는 서버"))[:100]
+    score = report.get("score")
+    if score is not None and (not isinstance(score, int) or not 0 <= score <= 100):
+        raise HTTPException(status_code=400, detail="검사 점수 형식이 올바르지 않습니다.")
+
+    job.status = "completed"
+    job.result_json = json.dumps(report, ensure_ascii=False)
+    job.error = None
+    job.updated_at = utcnow()
+    db.add(AuditRun(
+        id=job.id,
+        user_id=job.user_id,
+        guild_id=job.guild_id,
+        guild_name=guild_name,
+        score=score,
+        result_json=job.result_json,
+    ))
+    db.commit()
+    return {"ok": True, "status": "completed"}
 
 
 @app.post("/api/guilds/{guild_id}/audit")
@@ -285,27 +372,29 @@ def run_audit(
 ):
     require_csrf(request)
     _guild_access(db, user, guild_id)
-    client = _bot_client()
-    try:
-        snapshot = client.build_snapshot(guild_id)
-        report = AuditEngine().run(snapshot)
-    except DiscordAPIError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    finally:
-        client.close()
+    if not _worker_online(db):
+        raise HTTPException(status_code=503, detail="CoreLab 검사 봇이 연결되지 않았습니다. 잠시 후 다시 시도해 주세요.")
 
-    payload = _serialize_report(report)
-    run = AuditRun(
-        id=str(uuid.uuid4()),
-        user_id=user.discord_id,
-        guild_id=guild_id,
-        guild_name=report.guild_name,
-        score=report.score,
-        result_json=json.dumps(payload, ensure_ascii=False),
-    )
-    db.add(run)
+    job_id = str(uuid.uuid4())
+    db.add(AuditJob(id=job_id, user_id=user.discord_id, guild_id=guild_id))
     db.commit()
-    return {"id": run.id, "created_at": run.created_at.isoformat(), "report": payload}
+    return {"job_id": job_id, "status": "queued"}
+
+
+@app.get("/api/audit-jobs/{job_id}")
+def audit_job_status(
+    job_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    job = db.get(AuditJob, job_id)
+    if job is None or job.user_id != user.discord_id:
+        raise HTTPException(status_code=404, detail="검사 작업을 찾을 수 없습니다.")
+    if job.status == "failed":
+        return {"status": "failed", "detail": job.error or "검사에 실패했습니다."}
+    if job.status == "completed":
+        return {"status": "completed", "report": json.loads(job.result_json or "{}")}
+    return {"status": job.status}
 
 
 @app.get("/api/guilds/{guild_id}/audits")
@@ -348,7 +437,7 @@ def health():
 
 @app.exception_handler(HTTPException)
 async def http_error_handler(request: Request, exc: HTTPException):
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/api/") or request.url.path.startswith("/internal/"):
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     message = html.escape(str(exc.detail))
     return HTMLResponse(
