@@ -127,6 +127,16 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     )
 
 
+@app.get("/pricing", response_class=HTMLResponse)
+def pricing(request: Request):
+    user_id = request.session.get("user_id")
+    return templates.TemplateResponse(
+        request=request,
+        name="pricing.html",
+        context={"logged_in": bool(user_id)},
+    )
+
+
 @app.get("/auth/login")
 def login(request: Request):
     if not settings.oauth_ready:
