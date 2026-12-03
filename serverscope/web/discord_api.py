@@ -19,7 +19,7 @@ class DiscordAPIError(RuntimeError):
 class DiscordBotClient:
     def __init__(self, token: str, timeout: float = 12.0):
         if not token:
-            raise DiscordAPIError("DISCORD_BOT_TOKEN is not configured.")
+            raise DiscordAPIError("봇 인증 정보가 설정되지 않았습니다.")
         self.client = httpx.Client(
             base_url=API_BASE,
             headers={"Authorization": f"Bot {token}", "User-Agent": "ServerScope/0.2"},
@@ -38,7 +38,7 @@ class DiscordBotClient:
         if response.status_code == 429:
             raise DiscordAPIError("Discord API 요청이 제한되었습니다. 잠시 후 다시 시도해 주세요.")
         if response.is_error:
-            raise DiscordAPIError(f"Discord API 오류 ({response.status_code})")
+            raise DiscordAPIError(f"디스코드 API 오류가 발생했습니다. (코드: {response.status_code})")
         return response.json()
 
     def bot_user(self) -> dict[str, Any]:
