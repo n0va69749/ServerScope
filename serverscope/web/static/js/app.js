@@ -128,7 +128,23 @@
     button.disabled = true;
     button.textContent = '검사 중…';
     try {
-      const result = await request('/api/guilds/' + encodeURIComponent(guildId) + '/audit', { method: 'POST' });
+      const queued = await request('/api/guilds/' + encodeURIComponent(guildId) + '/audit', { method: 'POST' });
+      button.textContent = '검사 대기 중…';
+      let result = null;
+      const deadline = Date.now() + 120000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        const status = await request('/api/audit-jobs/' + encodeURIComponent(queued.job_id));
+        if (status.status === 'completed') {
+          result = status;
+          break;
+        }
+        if (status.status === 'failed') {
+          throw new Error(status.detail || '검사에 실패했습니다.');
+        }
+        button.textContent = status.status === 'processing' ? '검사 중…' : '검사 대기 중…';
+      }
+      if (!result) throw new Error('검사 응답이 지연되고 있습니다. 잠시 후 검사 기록을 새로고침해 주세요.');
       showReport(result.report);
       toast('검사 결과를 저장했습니다.');
       const servers = await request('/api/guilds');
