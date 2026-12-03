@@ -18,7 +18,7 @@
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>server<span class="brand-light">scope</span></span>
       </a>
-      <div class="workspace-label">WORKSPACE</div>
+      <div class="workspace-label">작업 공간</div>
       <nav class="side-nav" aria-label="주 메뉴">
         <a class="nav-link active" href="/" aria-current="page"><span class="nav-icon">▦</span> 개요</a>
         <a class="nav-link" href="#servers"><span class="nav-icon">◫</span> 서버 목록</a>
@@ -26,13 +26,13 @@
       </nav>
       <div class="sidebar-bottom">
         <div class="status-line"><span class="status-dot"></span> 서비스 정상 운영</div>
-        <div class="sidebar-version">SERVERSCOPE / 0.2.0</div>
+        <div class="sidebar-version">서버스코프 / 0.2.0</div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="breadcrumb">Workspace <span>/</span> Overview</div>
+        <div class="breadcrumb">작업 공간 <span>/</span> 개요</div>
         <div class="topbar-actions">
           {% if user %}
           <div class="user-chip">
@@ -49,7 +49,7 @@
       <section class="page-content">
         <div class="page-heading">
           <div>
-            <div class="eyebrow">SERVER HEALTH / OVERVIEW</div>
+            <div class="eyebrow">서버 상태 / 개요</div>
             <h1>서버 개요</h1>
             <p class="page-description">Discord 서버의 권한과 주요 설정을 한곳에서 점검하세요.</p>
           </div>
@@ -59,11 +59,11 @@
         {% if not user %}
         <section class="welcome-panel">
           <div class="welcome-copy">
-            <div class="eyebrow">DISCORD SERVER AUDIT</div>
+            <div class="eyebrow">디스코드 서버 진단</div>
             <h2>서버 운영 상태를<br>명확하게 파악하세요.</h2>
             <p>ServerScope는 역할 권한과 채널 설정을 읽기 전용으로 점검하고, 확인이 필요한 항목을 정리합니다.</p>
             {% if oauth_ready %}
-            <a class="primary-button" href="/auth/login"><span class="discord-mark">◈</span> Discord로 계속하기 <span class="button-arrow">↗</span></a>
+            <a class="primary-button" href="/auth/login"><span class="discord-mark">◈</span> 디스코드로 계속하기 <span class="button-arrow">↗</span></a>
             {% else %}
             <button class="primary-button" type="button" disabled>Discord 연결 설정 대기 중</button>
             <p class="setup-note">운영 환경에 Discord OAuth 환경변수를 설정하면 로그인을 사용할 수 있습니다.</p>
@@ -71,9 +71,9 @@
           </div>
           <div class="welcome-art" aria-hidden="true">
             <div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
-            <div class="art-core"><span class="core-mark">S</span><span class="core-caption">SERVER HEALTH</span></div>
-            <div class="art-tag tag-top">ACCESS CONTROL <b>●</b></div>
-            <div class="art-tag tag-bottom">READ-ONLY AUDIT <b>↗</b></div>
+            <div class="art-core"><span class="core-mark">S</span><span class="core-caption">서버 상태</span></div>
+            <div class="art-tag tag-top">접근 권한 관리 <b>●</b></div>
+            <div class="art-tag tag-bottom">읽기 전용 검사 <b>↗</b></div>
           </div>
         </section>
         {% else %}
@@ -97,7 +97,7 @@
 
         <section class="content-section" id="servers">
           <div class="section-heading">
-            <div><div class="eyebrow">YOUR WORKSPACE</div><h2>내 서버</h2></div>
+            <div><div class="eyebrow">내 작업 공간</div><h2>내 서버</h2></div>
             <span class="section-meta" id="server-meta">불러오는 중</span>
           </div>
           <div class="server-list" id="server-list">
@@ -107,7 +107,7 @@
 
         <section class="content-section history-section" id="history">
           <div class="section-heading">
-            <div><div class="eyebrow">ACTIVITY</div><h2>최근 검사 기록</h2></div>
+            <div><div class="eyebrow">활동 내역</div><h2>최근 검사 기록</h2></div>
           </div>
           <div class="history-panel" id="history-panel">
             <div class="empty-state">아직 저장된 검사 기록이 없습니다.</div>
