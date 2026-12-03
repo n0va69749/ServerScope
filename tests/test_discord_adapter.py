@@ -81,6 +81,39 @@ class DiscordAdapterTests(unittest.TestCase):
         self.assertEqual(overwrite.allow, frozenset({"manage_messages"}))
         self.assertEqual(overwrite.deny, frozenset({"manage_webhooks"}))
 
+    def test_build_snapshot_collects_member_overwrite_when_member_is_not_cached(self):
+        uncached_member = discord.Object(id=301)
+        uncached_member.type = "member"
+
+        channel = MagicMock(spec=discord.TextChannel)
+        channel.id = 20
+        channel.name = "staff-room"
+        channel.type = discord.ChannelType.text
+        channel.category_id = None
+        channel.nsfw = False
+        channel.permissions_for.return_value = discord.Permissions(view_channel=True)
+        channel.overwrites = {
+            uncached_member: discord.PermissionOverwrite(manage_messages=True)
+        }
+
+        guild = MagicMock(spec=discord.Guild)
+        guild.id = 100
+        guild.name = "Example"
+        guild.roles = []
+        guild.channels = [channel]
+        guild.member_count = 5
+        guild.verification_level = discord.VerificationLevel.low
+        guild.explicit_content_filter = discord.ContentFilter.no_role
+        guild.mfa_level = 0
+
+        snapshot = build_snapshot(guild, MagicMock(spec=discord.Member))
+        overwrite = snapshot.channels[0].overwrites[0]
+
+        self.assertEqual(overwrite.target_id, 301)
+        self.assertEqual(overwrite.target_type, "member")
+        self.assertIsNone(overwrite.target_name)
+        self.assertEqual(overwrite.allow, frozenset({"manage_messages"}))
+
     def test_build_snapshot_collects_roles_and_visible_channels(self):
         everyone = MagicMock(spec=discord.Role)
         everyone.id = 1
