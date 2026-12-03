@@ -301,9 +301,16 @@ def api_guilds(user: User = Depends(current_user), db: Session = Depends(get_db)
     installed_ids = set()
     if online:
         installed_ids = set(db.scalars(select(WorkerGuild.guild_id)).all())
-    registered_ids = set(db.scalars(
-        select(RegisteredGuild.guild_id).where(RegisteredGuild.user_id == user.discord_id)
-    ).all())
+    plan_record = db.get(UserPlan, user.discord_id)
+    effective_plan = plan_context(db, user.discord_id)["plan"] if plan_record else "free"
+    server_limit = PLAN_LIMITS[effective_plan]["servers"]
+    registered_rows = db.scalars(
+        select(RegisteredGuild)
+        .where(RegisteredGuild.user_id == user.discord_id)
+        .order_by(RegisteredGuild.registered_at.asc(), RegisteredGuild.id.asc())
+    ).all()
+    registered_ids = {row.guild_id for row in registered_rows}
+    eligible_ids = {row.guild_id for row in registered_rows[:server_limit]}
     return {
         "guilds": [
             {
@@ -316,6 +323,7 @@ def api_guilds(user: User = Depends(current_user), db: Session = Depends(get_db)
                 "owner": guild.owner,
                 "bot_installed": online and guild.guild_id in installed_ids,
                 "registered": guild.guild_id in registered_ids,
+                "plan_eligible": guild.guild_id in eligible_ids,
             }
             for guild in guilds
         ],
@@ -517,6 +525,17 @@ def run_audit(
     db.scalar(select(User).where(User.discord_id == user.discord_id).with_for_update())
     context = plan_context(db, user.discord_id)
     limits = PLAN_LIMITS[context["plan"]]
+    eligible_rows = db.scalars(
+        select(RegisteredGuild)
+        .where(RegisteredGuild.user_id == user.discord_id)
+        .order_by(RegisteredGuild.registered_at.asc(), RegisteredGuild.id.asc())
+        .limit(limits["servers"])
+    ).all()
+    if guild_id not in {row.guild_id for row in eligible_rows}:
+        raise HTTPException(
+            status_code=403,
+            detail="현재 요금제의 서버 등록 한도를 초과한 서버입니다. 등록을 해제하거나 PRO 요금제를 이용해 주세요.",
+        )
     usage = get_plan_usage(db, user.discord_id, context["period_start"], create=True)
     if usage.used_audits + usage.reserved_audits >= limits["audits"]:
         raise HTTPException(
