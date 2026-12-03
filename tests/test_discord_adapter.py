@@ -42,6 +42,9 @@ class DiscordAdapterTests(unittest.TestCase):
         self.assertEqual(len(snapshot.roles), 1)
         self.assertEqual(len(snapshot.channels), 1)
         self.assertTrue(snapshot.collection_complete)
+        self.assertEqual(snapshot.verification_level, 1)
+        self.assertEqual(snapshot.explicit_content_filter, 1)
+        self.assertFalse(snapshot.two_factor_moderation)
 
 
 if __name__ == "__main__":
