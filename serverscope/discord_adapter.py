@@ -10,6 +10,15 @@ from .models import (
 )
 
 
+def _enum_int(value: object) -> int | None:
+    """Read discord.py enum values across supported enum representations."""
+    raw_value = getattr(value, "value", value)
+    try:
+        return int(raw_value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _permission_names(permissions: discord.Permissions) -> frozenset[str]:
     return frozenset(name for name, enabled in permissions if enabled)
 
@@ -91,13 +100,8 @@ def build_snapshot(guild: discord.Guild, bot_member: discord.Member) -> AuditSna
             )
         )
 
-    mfa_level = getattr(guild, "mfa_level", None)
-    two_factor_moderation = None
-    if mfa_level is not None:
-        try:
-            two_factor_moderation = int(mfa_level) > 0
-        except (TypeError, ValueError):
-            two_factor_moderation = None
+    mfa_level = _enum_int(getattr(guild, "mfa_level", None))
+    two_factor_moderation = None if mfa_level is None else mfa_level > 0
 
     return AuditSnapshot(
         guild_id=guild.id,
@@ -105,8 +109,8 @@ def build_snapshot(guild: discord.Guild, bot_member: discord.Member) -> AuditSna
         roles=roles,
         channels=tuple(channels),
         member_count=guild.member_count,
-        verification_level=int(guild.verification_level),
-        explicit_content_filter=int(guild.explicit_content_filter),
+        verification_level=_enum_int(guild.verification_level),
+        explicit_content_filter=_enum_int(guild.explicit_content_filter),
         two_factor_moderation=two_factor_moderation,
         collection_complete=not inaccessible,
         collection_notes=tuple(inaccessible),
