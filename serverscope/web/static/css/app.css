@@ -182,3 +182,12 @@ button { font: inherit; }
 .pricing-foot { margin-top:auto; padding-top:20px; color:#777381; font-size:9px; }
 .pricing-note { margin:12px 1px 0; color:#777381; font-size:9px; line-height:1.7; }
 @media (max-width:650px) { .pricing-grid { grid-template-columns:1fr; } .pricing-card { min-height:0; } .pricing-foot { margin-top:20px; } }
+
+
+/* Public pricing page */
+.public-pricing-grid { align-items:stretch; }
+.pricing-action { display:flex; align-items:center; justify-content:space-between; min-height:39px; margin-top:auto; padding:0 12px; border:1px solid #655480; border-radius:4px; background:#292337; color:#e0d5f5; font-size:10px; font-weight:600; }
+.pricing-action span { font-size:14px; }
+.pricing-action:hover { border-color:#a78bfa; background:#342b46; }
+.pricing-action-disabled { justify-content:center; border-color:#373541; background:#211f27; color:#777381; cursor:default; }
+.public-pricing-note { max-width:760px; margin-top:17px; }
