@@ -38,12 +38,12 @@ class WebHelperTests(unittest.TestCase):
         self.assertFalse(result)
 
     def test_missing_oauth_settings_are_not_ready(self):
-        settings = Settings("", "", "", "", "", "sqlite:///./test.db", False, "")
+        settings = Settings("", "", "", "", "sqlite:///./test.db", False, "")
         self.assertFalse(settings.oauth_ready)
 
     def test_short_session_secret_is_not_ready(self):
         settings = Settings(
-            "client", "secret", "https://example.com/callback", "",
+            "client", "secret", "https://example.com/callback",
             "short", "sqlite:///./test.db", True, "",
         )
         self.assertFalse(settings.oauth_ready)
