@@ -594,9 +594,21 @@ def guild_audit_history(
     else:
         query = query.where(AuditRun.id.in_(allowed_ids))
     runs = db.scalars(query.order_by(AuditRun.created_at.desc()).limit(20)).all()
+    reservation_rows = db.scalars(
+        select(AuditQuotaReservation).where(
+            AuditQuotaReservation.job_id.in_([run.id for run in runs])
+        )
+    ).all() if runs else []
+    quota_status = {row.job_id: row.status for row in reservation_rows}
     return {
         "audits": [
-            {"id": run.id, "guild_name": run.guild_name, "score": run.score, "created_at": run.created_at.isoformat()}
+            {
+                "id": run.id,
+                "guild_name": run.guild_name,
+                "score": run.score,
+                "created_at": run.created_at.isoformat(),
+                "quota_status": quota_status.get(run.id, "unknown"),
+            }
             for run in runs
         ]
     }
@@ -616,7 +628,12 @@ def get_audit(
         raise HTTPException(status_code=404, detail="이 검사 기록은 현재 요금제의 보관 기간이 지났습니다.")
     if plan == "free" and audit_id not in allowed_ids:
         raise HTTPException(status_code=404, detail="FREE 요금제에서는 최근 검사 기록 3건만 조회할 수 있습니다.")
-    return {"id": run.id, "report": json.loads(run.result_json)}
+    reservation = db.get(AuditQuotaReservation, run.id)
+    return {
+        "id": run.id,
+        "report": json.loads(run.result_json),
+        "quota_status": reservation.status if reservation else "unknown",
+    }
 
 
 @app.get("/health")
