@@ -13,6 +13,7 @@ class Settings:
     session_secret: str
     database_url: str
     cookie_secure: bool
+    bot_api_secret: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -24,9 +25,14 @@ class Settings:
             session_secret=os.getenv("SESSION_SECRET", ""),
             database_url=os.getenv("DATABASE_URL", "sqlite:///./serverscope.db"),
             cookie_secure=os.getenv("COOKIE_SECURE", "true").lower() in {"1", "true", "yes"},
+            bot_api_secret=os.getenv("BOT_API_SECRET", ""),
         )
 
     @property
     def oauth_ready(self) -> bool:
-        return bool(self.discord_client_id and self.discord_client_secret
-                    and self.discord_redirect_uri and len(self.session_secret) >= 32)
+        return bool(
+            self.discord_client_id
+            and self.discord_client_secret
+            and self.discord_redirect_uri
+            and len(self.session_secret) >= 32
+        )
