@@ -30,6 +30,12 @@ def _overwrite_snapshot(
         target_type = "role"
     elif isinstance(target, discord.Member):
         target_type = "member"
+    elif isinstance(target, discord.Object):
+        # discord.py returns a type-aware Object when a role/member is not cached.
+        object_type = getattr(target, "type", None)
+        if object_type not in {"role", "member"}:
+            return None
+        target_type = object_type
     else:
         return None
 
