@@ -34,6 +34,12 @@ class WebApplicationTests(unittest.TestCase):
         self.assertIn("디스코드로 계속하기", response.text)
         self.assertNotIn('id="server-count"', response.text)
 
+    def test_public_home_route_renders_public_landing(self):
+        with TestClient(app) as client:
+            response = client.get("/home")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("DISCORD SERVER REVIEW", response.text)
+
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
             response = client.get("/api/me")
