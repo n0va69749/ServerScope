@@ -125,6 +125,8 @@ def _user_plan_snapshot(db: Session, user: User) -> dict:
         },
         "usage": {
             "registered_servers": len(registered),
+            "eligible_servers": min(len(registered), limits["servers"]),
+            "servers_over_limit": max(0, len(registered) - limits["servers"]),
             "audits_used": used,
             "audits_reserved": reserved,
             "audits_remaining": max(0, limits["audits"] - used - reserved),
