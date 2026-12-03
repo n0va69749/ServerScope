@@ -93,9 +93,8 @@ async def on_ready() -> None:
 
 
 @bot.tree.command(
-    name="serverscope-audit",
+    name="서버검사",
     description="현재 서버의 역할 및 채널 권한 설정을 검사합니다.",
-    name_localizations={discord.Locale.korean: "서버검사"},
 )
 @app_commands.guild_only()
 @app_commands.checks.has_permissions(manage_guild=True)
