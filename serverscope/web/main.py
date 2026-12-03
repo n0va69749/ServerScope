@@ -615,6 +615,43 @@ def guild_audit_history(
     }
 
 
+@app.get("/api/audit-history")
+def account_audit_history(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Return the signed-in user's recent reports without depending on worker presence."""
+    plan, cutoff, allowed_ids = _history_scope(db, user)
+    query = select(AuditRun).where(AuditRun.user_id == user.discord_id)
+    if plan == "pro":
+        query = query.where(AuditRun.created_at >= cutoff)
+    elif not allowed_ids:
+        return {"audits": []}
+    else:
+        query = query.where(AuditRun.id.in_(allowed_ids))
+
+    runs = db.scalars(query.order_by(AuditRun.created_at.desc()).limit(8)).all()
+    reservation_rows = db.scalars(
+        select(AuditQuotaReservation).where(
+            AuditQuotaReservation.job_id.in_([run.id for run in runs])
+        )
+    ).all() if runs else []
+    quota_status = {row.job_id: row.status for row in reservation_rows}
+    return {
+        "audits": [
+            {
+                "id": run.id,
+                "guild_id": run.guild_id,
+                "guild_name": run.guild_name,
+                "score": run.score,
+                "created_at": run.created_at.isoformat(),
+                "quota_status": quota_status.get(run.id, "unknown"),
+            }
+            for run in runs
+        ]
+    }
+
+
 @app.get("/api/audits/{audit_id}")
 def get_audit(
     audit_id: str,
