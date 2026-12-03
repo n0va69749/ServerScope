@@ -58,7 +58,7 @@
     document.getElementById('audit-remaining').textContent = usage.audits_remaining;
     document.getElementById('plan-period-note').textContent =
       '이용 기간: ' + formatDate(plan.period.start) + ' ~ ' + formatDate(plan.period.end) +
-      ' · 검사가 정상 완료된 경우에만 횟수가 차감됩니다.';
+      ' · 검사 결과가 생성되면 1회 차감되며, 결과 생성 전 실패는 차감되지 않습니다.';
   }
 
   function renderServers(servers, plan) {
