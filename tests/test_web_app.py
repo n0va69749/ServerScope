@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import timedelta
 
 from itsdangerous import TimestampSigner
 
@@ -11,9 +12,10 @@ _db_file.close()
 os.environ["DATABASE_URL"] = "sqlite:///" + _db_file.name
 os.environ["COOKIE_SECURE"] = "false"
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from serverscope.web.main import SessionLocal, app, settings
-from serverscope.web.models import User
+from serverscope.web.main import SessionLocal, _guild_access, app, settings
+from serverscope.web.models import GuildAccess, User, utcnow
 
 
 class WebApplicationTests(unittest.TestCase):
@@ -74,6 +76,25 @@ class WebApplicationTests(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn("Landing Test User", dashboard.text)
         self.assertIn('id="server-count"', dashboard.text)
+
+    def test_stale_guild_access_requires_reauthentication(self):
+        user = User(discord_id="100000000000000002", username="stale-access")
+        stale_access = GuildAccess(
+            user_id=user.discord_id,
+            guild_id="100000000000000003",
+            name="Stale Guild",
+            owner=False,
+            permissions="32",
+            updated_at=utcnow() - timedelta(minutes=16),
+        )
+        with SessionLocal() as db:
+            db.merge(user)
+            db.add(stale_access)
+            db.commit()
+            with self.assertRaises(HTTPException) as raised:
+                _guild_access(db, user, stale_access.guild_id)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertIn("다시 로그인", raised.exception.detail)
 
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
