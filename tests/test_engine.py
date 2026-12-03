@@ -14,7 +14,7 @@ class AuditEngineTests(unittest.TestCase):
         report = self.engine.run(snapshot)
         self.assertEqual(report.findings[0].severity, Severity.CRITICAL)
         self.assertEqual(report.score, 75)
-        self.assertEqual(report.scoring_version, "1.1")
+        self.assertEqual(report.scoring_version, "1.2")
 
     def test_finding_text_is_korean_and_permissions_are_translated(self):
         snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
