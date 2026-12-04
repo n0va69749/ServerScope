@@ -33,7 +33,11 @@ class WebApplicationTests(unittest.TestCase):
         with TestClient(app) as client:
             response = client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("서버 개요", response.text)
+        self.assertIn("대시보드", response.text)
+        self.assertIn('id="menu-toggle"', response.text)
+        self.assertIn('id="site-drawer"', response.text)
+        self.assertNotIn('href="/#servers"', response.text)
+        self.assertNotIn('href="/#history"', response.text)
         self.assertIn("디스코드 연결 설정 대기 중", response.text)
 
 
