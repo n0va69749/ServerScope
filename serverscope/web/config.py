@@ -13,6 +13,10 @@ class Settings:
     database_url: str
     cookie_secure: bool
     bot_api_secret: str
+    toss_client_key: str
+    toss_secret_key: str
+    toss_mode: str
+    billing_encryption_key: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -24,6 +28,19 @@ class Settings:
             database_url=os.getenv("DATABASE_URL", "sqlite:///./serverscope.db"),
             cookie_secure=os.getenv("COOKIE_SECURE", "true").lower() in {"1", "true", "yes"},
             bot_api_secret=os.getenv("BOT_API_SECRET", ""),
+            toss_client_key=os.getenv("TOSS_PAYMENTS_CLIENT_KEY", ""),
+            toss_secret_key=os.getenv("TOSS_PAYMENTS_SECRET_KEY", ""),
+            toss_mode=os.getenv("TOSS_PAYMENTS_MODE", "test").strip().lower(),
+            billing_encryption_key=os.getenv("BILLING_ENCRYPTION_KEY", ""),
+        )
+
+    @property
+    def toss_test_ready(self) -> bool:
+        # This first implementation deliberately refuses live keys and live mode.
+        return bool(
+            self.toss_mode == "test"
+            and self.toss_client_key.startswith("test_")
+            and self.toss_secret_key.startswith("test_")
         )
 
     @property
