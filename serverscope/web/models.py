@@ -147,7 +147,7 @@ class PaymentSubscription(Base):
     provider: Mapped[str] = mapped_column(String(20), default="tosspayments", nullable=False)
     customer_key: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
     billing_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending_auth", nullable=False)
     next_billing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     renewal_order_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
