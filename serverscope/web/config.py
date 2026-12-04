@@ -65,6 +65,7 @@ class Settings:
         return bool(
             self.toss_test_ready
             and self.toss_billing_enabled
+            and self.toss_secret_key.startswith("test_sk")
             and self.billing_storage_ready
             and len(self.billing_cron_secret) >= 32
         )
