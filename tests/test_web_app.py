@@ -343,6 +343,92 @@ class WebApplicationTests(unittest.TestCase):
             self.assertEqual(payment.status, "approved")
             self.assertEqual(payment.provider_status, "DONE")
 
+    def test_failed_provider_key_deletion_still_stops_future_renewals(self):
+        user_id = "100000000000000094"
+        encryption_key = Fernet.generate_key().decode("ascii")
+        billing_key_encrypted = Fernet(encryption_key).encrypt(b"billing_key_for_cancel_test").decode("ascii")
+        cron_secret = "cancel-test-cron-secret-" + ("x" * 32)
+
+        class StubResponse:
+            status_code = 503
+            is_success = False
+
+        class StubAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def delete(self, url, **kwargs):
+                return StubResponse()
+
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="cancel-pending-test",
+                    global_name="Cancel Pending Test",
+                ))
+                db.add(PaymentSubscription(
+                    user_id=user_id,
+                    customer_key="ss_customer_key_for_cancel_test_123456",
+                    billing_key_encrypted=billing_key_encrypted,
+                    status="active",
+                    next_billing_at=utcnow() - timedelta(days=1),
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+
+            with (
+                patch.object(
+                    type(settings), "toss_billing_ready",
+                    new_callable=PropertyMock, return_value=True,
+                ),
+                patch.object(
+                    type(settings), "billing_encryption_key",
+                    new_callable=PropertyMock, return_value=encryption_key,
+                ),
+                patch.object(
+                    type(settings), "billing_cron_secret",
+                    new_callable=PropertyMock, return_value=cron_secret,
+                ),
+                patch("serverscope.web.recurring_billing.ensure_test_credentials"),
+                patch("serverscope.web.recurring_billing.toss_basic_auth", return_value="Basic test"),
+                patch("serverscope.web.recurring_billing.httpx.AsyncClient", StubAsyncClient),
+            ):
+                cancel = client.post(
+                    "/api/billing/subscription/cancel",
+                    headers={"X-CSRF-Token": csrf},
+                )
+                renewal = client.post(
+                    "/internal/billing/renew-due",
+                    headers={"Authorization": "Bearer " + cron_secret},
+                )
+
+        self.assertEqual(cancel.status_code, 502)
+        self.assertEqual(renewal.status_code, 200)
+        self.assertEqual(renewal.json()["processed"], 0)
+        with SessionLocal() as db:
+            subscription = db.get(PaymentSubscription, user_id)
+            self.assertEqual(subscription.status, "cancel_pending")
+            self.assertEqual(subscription.billing_key_encrypted, billing_key_encrypted)
+            self.assertIsNone(subscription.next_billing_at)
+
     def test_renewal_endpoint_is_disabled_by_default(self):
         with TestClient(app) as client:
             response = client.post("/internal/billing/renew-due")
