@@ -3,14 +3,14 @@ from __future__ import annotations
 import calendar
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from .models import PaymentRecord, PaymentSubscription, User, utcnow
@@ -28,6 +28,7 @@ from .plans import ensure_user_plan
 
 SEOUL = ZoneInfo("Asia/Seoul")
 TOSS_API = "https://api.tosspayments.com"
+RECONCILE_AFTER = timedelta(minutes=5)
 
 
 def as_utc(value: datetime) -> datetime:
@@ -40,8 +41,7 @@ def add_calendar_month(value: datetime) -> datetime:
     """Add one calendar month in Korea time, clamping at the month's last day."""
     local = as_utc(value).astimezone(SEOUL)
     month_index = local.year * 12 + local.month
-    target_index = month_index
-    year, month_zero = divmod(target_index, 12)
+    year, month_zero = divmod(month_index, 12)
     month = month_zero + 1
     day = min(local.day, calendar.monthrange(year, month)[1])
     return local.replace(year=year, month=month, day=day).astimezone(timezone.utc)
@@ -120,7 +120,7 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         customer_key: str,
         order_id: str,
     ) -> tuple[dict | None, str]:
-        # Query first: the same stable orderId makes recovery safe after a worker restart.
+        # Reconcile the stable order ID before retrying an ambiguous charge.
         existing = await find_payment_by_order(client, order_id)
         if existing is not None:
             return existing, "found"
@@ -133,7 +133,7 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                     "orderId": order_id,
                     "orderName": PRO_MONTHLY_ORDER_NAME,
                 },
-                headers=auth_headers(),
+                headers={**auth_headers(), "Idempotency-Key": order_id},
                 timeout=70.0,
             )
             if response.is_success:
@@ -142,7 +142,7 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         except (httpx.HTTPError, ValueError):
             pass
 
-        # A timeout or ambiguous provider response must never create a new order.
+        # Never create a fresh order after a timeout: query using the original ID.
         recovered = await find_payment_by_order(client, order_id)
         if recovered is not None:
             return recovered, "recovered"
@@ -155,26 +155,40 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         provider_payment: dict,
     ) -> None:
         now = utcnow()
-        start = now
-        end = add_calendar_month(start)
         plan = ensure_user_plan(db, subscription.user_id)
+        period_start = now
+        active_period_start = now
 
+        if (
+            plan.plan == "pro"
+            and plan.subscription_status == "active"
+            and plan.current_period_end is not None
+        ):
+            existing_end = as_utc(plan.current_period_end)
+            if existing_end > now:
+                period_start = existing_end
+                active_period_start = (
+                    as_utc(plan.current_period_start)
+                    if plan.current_period_start is not None else now
+                )
+
+        period_end = add_calendar_month(period_start)
         payment.payment_key = provider_payment["paymentKey"]
         payment.status = "approved"
         payment.provider_status = str(provider_payment.get("status", "DONE"))[:30]
         payment.approved_at = now
-        payment.period_start = start
-        payment.period_end = end
+        payment.period_start = period_start
+        payment.period_end = period_end
 
         plan.plan = "pro"
         plan.billing_interval = "monthly"
         plan.subscription_status = "active"
-        plan.current_period_start = start
-        plan.current_period_end = end
+        plan.current_period_start = active_period_start
+        plan.current_period_end = period_end
         plan.updated_at = now
 
         subscription.status = "active"
-        subscription.next_billing_at = end
+        subscription.next_billing_at = period_end
         subscription.renewal_order_id = None
         subscription.renewal_started_at = None
         subscription.updated_at = now
@@ -187,10 +201,17 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
     ):
         user = signed_in_user(request, db)
         require_billing_ready()
-
         subscription = db.get(PaymentSubscription, user.discord_id)
-        if subscription and subscription.status in {"active", "processing", "pending_first_charge"}:
+
+        if subscription and subscription.status in {
+            "active", "processing", "pending_first_charge", "pending_auth"
+        }:
             raise HTTPException(status_code=409, detail="이미 자동결제 등록이 진행 중이거나 활성화되어 있습니다.")
+        if subscription and subscription.billing_key_encrypted:
+            raise HTTPException(
+                status_code=409,
+                detail="기존 결제수단을 먼저 해지한 뒤 새 카드를 등록해 주세요.",
+            )
 
         customer_key = "ss_" + secrets.token_urlsafe(32)
         if subscription is None:
@@ -238,12 +259,18 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         if not authKey or len(authKey) > 300 or not customerKey or len(customerKey) > 255:
             return RedirectResponse("/billing?recurring=invalid", status_code=303)
 
-        subscription = db.get(PaymentSubscription, str(user_id))
+        subscription = db.scalar(
+            select(PaymentSubscription)
+            .where(PaymentSubscription.user_id == str(user_id))
+            .with_for_update()
+        )
         if subscription is None or not secrets.compare_digest(subscription.customer_key, customerKey):
             return RedirectResponse("/billing?recurring=invalid", status_code=303)
 
         if subscription.status == "active":
             return RedirectResponse("/billing?recurring=active", status_code=303)
+        if subscription.status == "processing":
+            return RedirectResponse("/billing?recurring=pending", status_code=303)
 
         if subscription.status == "pending_auth":
             try:
@@ -258,42 +285,55 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                     subscription.updated_at = utcnow()
                     db.commit()
                     return RedirectResponse("/billing?recurring=provider-rejected", status_code=303)
+
                 billing_data = response.json()
                 billing_key = billing_data.get("billingKey") if isinstance(billing_data, dict) else None
                 if not isinstance(billing_key, str) or not billing_key:
                     subscription.status = "payment_failed"
+                    subscription.updated_at = utcnow()
                     db.commit()
                     return RedirectResponse("/billing?recurring=invalid", status_code=303)
 
-                subscription.billing_key_encrypted = encrypt_billing_key(
-                    billing_key, settings.billing_encryption_key
-                )
-                subscription.status = "pending_first_charge"
-                subscription.renewal_order_id = create_order_id()
-                subscription.renewal_started_at = utcnow()
-                subscription.updated_at = utcnow()
-                db.add(PaymentRecord(
+                encrypted_key = encrypt_billing_key(billing_key, settings.billing_encryption_key)
+                order_id = create_order_id()
+                payment = PaymentRecord(
                     id=str(uuid.uuid4()),
                     user_id=str(user_id),
-                    order_id=subscription.renewal_order_id,
+                    order_id=order_id,
                     payment_type="recurring_initial",
                     amount=PRO_MONTHLY_PRICE,
                     order_name=PRO_MONTHLY_ORDER_NAME,
                     status="processing",
-                ))
+                )
+                db.add(payment)
+                subscription.billing_key_encrypted = encrypted_key
+                subscription.status = "processing"
+                subscription.renewal_order_id = order_id
+                subscription.renewal_started_at = utcnow()
+                subscription.updated_at = utcnow()
                 db.commit()
+
             except (httpx.HTTPError, ValueError):
                 db.rollback()
                 return RedirectResponse("/billing?recurring=provider-error", status_code=303)
 
-        if subscription.status != "pending_first_charge" or not subscription.renewal_order_id:
+        if subscription.status != "processing" or not subscription.renewal_order_id:
             return RedirectResponse("/billing?recurring=invalid", status_code=303)
 
         payment = db.scalar(
-            select(PaymentRecord).where(PaymentRecord.order_id == subscription.renewal_order_id)
+            select(PaymentRecord).where(
+                PaymentRecord.order_id == subscription.renewal_order_id,
+                PaymentRecord.user_id == str(user_id),
+            )
         )
         if payment is None or not subscription.billing_key_encrypted:
             return RedirectResponse("/billing?recurring=invalid", status_code=303)
+
+        # The processing status and lease are committed before the external charge.
+        # A duplicate browser redirect cannot start a second request.
+        if subscription.renewal_started_at is None:
+            subscription.renewal_started_at = utcnow()
+            db.commit()
 
         try:
             billing_key = decrypt_billing_key(
@@ -309,14 +349,13 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         if not _payment_matches(provider_payment, payment.order_id):
             if outcome != "unknown":
                 payment.status = "failed"
-                payment.provider_status = "FAILED"
+                payment.provider_status = str((provider_payment or {}).get("status", "FAILED"))[:30]
                 subscription.status = "payment_failed"
                 subscription.renewal_order_id = None
                 subscription.renewal_started_at = None
                 subscription.updated_at = utcnow()
                 db.commit()
                 return RedirectResponse("/billing?recurring=charge-failed", status_code=303)
-            db.commit()
             return RedirectResponse("/billing?recurring=pending", status_code=303)
 
         activate_subscription(db, subscription, payment, provider_payment)
@@ -342,9 +381,12 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
             .where(PaymentSubscription.user_id == user.discord_id)
             .with_for_update()
         )
-        if subscription is None or subscription.status not in {"active", "pending_auth", "payment_failed", "past_due"}:
+        if subscription is None or subscription.status not in {
+            "active", "pending_auth", "payment_failed", "past_due"
+        }:
             raise HTTPException(status_code=404, detail="해지할 자동결제 구독을 찾을 수 없습니다.")
-        if subscription.status == "active" and subscription.billing_key_encrypted:
+
+        if subscription.billing_key_encrypted:
             billing_key = decrypt_billing_key(
                 subscription.billing_key_encrypted, settings.billing_encryption_key
             )
@@ -380,16 +422,22 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
             raise HTTPException(status_code=401, detail="작업 인증에 실패했습니다.")
 
         now = utcnow()
+        stale_before = now - RECONCILE_AFTER
         due = db.scalars(
             select(PaymentSubscription)
             .where(
                 or_(
-                    (
-                        (PaymentSubscription.status == "active")
-                        & (PaymentSubscription.cancel_at_period_end.is_(False))
-                        & (PaymentSubscription.next_billing_at <= now)
+                    and_(
+                        PaymentSubscription.status == "active",
+                        PaymentSubscription.cancel_at_period_end.is_(False),
+                        PaymentSubscription.next_billing_at.is_not(None),
+                        PaymentSubscription.next_billing_at <= now,
                     ),
-                    PaymentSubscription.status == "processing",
+                    and_(
+                        PaymentSubscription.status == "processing",
+                        PaymentSubscription.renewal_started_at.is_not(None),
+                        PaymentSubscription.renewal_started_at <= stale_before,
+                    ),
                 )
             )
             .order_by(PaymentSubscription.next_billing_at.asc())
@@ -397,14 +445,12 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
             .with_for_update(skip_locked=True)
         ).all()
 
-        processed = 0
-        failed = 0
-        pending = 0
+        claimed: list[tuple[PaymentSubscription, PaymentRecord, str]] = []
         for subscription in due:
             if subscription.status == "active":
                 if not subscription.billing_key_encrypted:
                     subscription.status = "past_due"
-                    failed += 1
+                    subscription.updated_at = now
                     continue
                 order_id = create_order_id()
                 payment = PaymentRecord(
@@ -419,9 +465,6 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                 db.add(payment)
                 subscription.status = "processing"
                 subscription.renewal_order_id = order_id
-                subscription.renewal_started_at = now
-                subscription.updated_at = now
-                db.commit()
             else:
                 order_id = subscription.renewal_order_id or ""
                 payment = db.scalar(
@@ -429,19 +472,33 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                         PaymentRecord.order_id == order_id,
                         PaymentRecord.user_id == subscription.user_id,
                     )
-                )
-                if not order_id or payment is None:
+                ) if order_id else None
+                if payment is None:
                     subscription.status = "past_due"
                     subscription.renewal_order_id = None
                     subscription.renewal_started_at = None
-                    subscription.updated_at = utcnow()
-                    db.commit()
-                    failed += 1
+                    subscription.updated_at = now
                     continue
 
+            subscription.renewal_started_at = now
+            subscription.updated_at = now
+            claimed.append((subscription, payment, order_id))
+
+        # Claim all selected subscriptions before any network call, so another
+        # scheduler invocation cannot pick up the same due work.
+        db.commit()
+
+        processed = 0
+        failed = 0
+        pending = 0
+        for subscription, payment, order_id in claimed:
             if not subscription.billing_key_encrypted:
                 subscription.status = "past_due"
                 payment.status = "failed"
+                payment.provider_status = "MISSING_BILLING_KEY"
+                subscription.renewal_order_id = None
+                subscription.renewal_started_at = None
+                subscription.updated_at = utcnow()
                 db.commit()
                 failed += 1
                 continue
@@ -463,11 +520,11 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                 db.commit()
                 processed += 1
             elif outcome == "unknown":
-                # Keep the same order ID and status for a safe next reconciliation attempt.
+                # Keep the same order ID. It can only be reconciled, never replaced.
                 pending += 1
             else:
                 payment.status = "failed"
-                payment.provider_status = "FAILED"
+                payment.provider_status = str((provider_payment or {}).get("status", "FAILED"))[:30]
                 subscription.status = "past_due"
                 subscription.renewal_order_id = None
                 subscription.renewal_started_at = None
