@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -248,6 +249,35 @@ def pricing(request: Request):
         request=request,
         name="pricing.html",
         context={"logged_in": bool(user_id), "bot_invite_url": bot_invite_url()},
+    )
+
+
+@app.get("/billing", response_class=HTMLResponse)
+def billing_page(request: Request, db: Session = Depends(get_db)):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return RedirectResponse("/auth/login", status_code=303)
+    user = db.get(User, str(user_id))
+    if user is None:
+        request.session.clear()
+        return RedirectResponse("/auth/login", status_code=303)
+
+    record = ensure_user_plan(db, user.discord_id)
+    context = plan_context(db, user.discord_id)
+    db.commit()
+    is_pro = context["plan"] == "pro"
+    return templates.TemplateResponse(
+        request=request,
+        name="billing.html",
+        context={
+            "user": user,
+            "csrf": csrf_token(request),
+            "plan_name": "PRO" if is_pro else "FREE",
+            "plan_status": "이용 중" if is_pro else "기본 요금제 이용 중",
+            "billing_interval": "월간" if record.billing_interval == "monthly" else "연간",
+            "period_end": context["period_end"].astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y년 %m월 %d일"),
+            "subscription_connected": is_pro and record.subscription_status == "active",
+        },
     )
 
 
