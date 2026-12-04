@@ -10,7 +10,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css?v=20261204-auth-motion">
-  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-redesign-1">
 </head>
 <body class="auth-console-page">
   <main class="auth-console">
@@ -60,6 +59,15 @@
 
           <form class="auth-form" method="post" action="/auth/login">
             <input type="hidden" name="csrf" value="{{ csrf }}">
+            <label class="auth-consent" for="login-consent">
+              <input id="login-consent" name="consent" value="accepted" type="checkbox" required>
+              <span class="auth-checkbox-ui" aria-hidden="true"></span>
+              <span class="auth-consent-copy">
+                <span>필수 안내사항을 확인했습니다.</span>
+                <small><a href="/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</a> · <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></small>
+              </span>
+            </label>
+            <div class="auth-divider"><span>계속하기 전에</span></div>
             <div class="auth-form-label">CONTINUE WITH</div>
             {% if oauth_ready %}
             <button class="auth-discord-button" type="submit">
@@ -73,16 +81,6 @@
             </button>
             <p class="auth-setup-note">운영 환경의 Discord OAuth 설정이 완료되면 로그인을 사용할 수 있습니다.</p>
             {% endif %}
-
-            <div class="auth-divider"><span>계속하기 전에</span></div>
-            <label class="auth-consent" for="login-consent">
-              <input id="login-consent" name="consent" value="accepted" type="checkbox" required>
-              <span class="auth-checkbox-ui" aria-hidden="true"></span>
-              <span class="auth-consent-copy">
-                <span>필수 안내사항을 확인했습니다.</span>
-                <small><a href="/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</a> · <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></small>
-              </span>
-            </label>
           </form>
 
           <div class="auth-security">
