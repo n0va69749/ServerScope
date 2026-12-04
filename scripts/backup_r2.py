@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import logging
 import os
@@ -15,9 +16,11 @@ from uuid import uuid4
 
 import boto3
 from botocore.config import Config
-from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 LOG = logging.getLogger("serverscope.backup")
+MAGIC = b"SSB1"
+CHUNK_SIZE = 1024 * 1024
 
 
 def required_env(name: str) -> str:
@@ -43,7 +46,7 @@ def pg_connection() -> tuple[str, str]:
 
     # pg_dump uses libpq, so remove SQLAlchemy's driver suffix and the password.
     query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-             if key.lower() not in {"password"}]
+             if key.lower() != "password"]
     safe_url = urlunsplit((
         "postgresql",
         f"{quote(username, safe='')}@{host}:{port}" if username else f"{host}:{port}",
@@ -66,6 +69,29 @@ def run(command: list[str], *, env: dict[str, str] | None = None) -> None:
                    stderr=subprocess.PIPE, text=True)
 
 
+def encrypt_file(source: Path, destination: Path, key: bytes) -> str:
+    """Stream AES-256-GCM encryption; return SHA-256 of the encrypted file."""
+    key_bytes = base64.urlsafe_b64decode(key)
+    if len(key_bytes) != 32:
+        raise RuntimeError("BACKUP_ENCRYPTION_KEY must decode to exactly 32 bytes")
+
+    nonce = os.urandom(12)
+    encryptor = Cipher(algorithms.AES(key_bytes), modes.GCM(nonce)).encryptor()
+    with source.open("rb") as src, destination.open("wb") as dst:
+        dst.write(MAGIC)
+        dst.write(nonce)
+        while chunk := src.read(CHUNK_SIZE):
+            dst.write(encryptor.update(chunk))
+        dst.write(encryptor.finalize())
+        dst.write(encryptor.tag)
+
+    digest = hashlib.sha256()
+    with destination.open("rb") as encrypted_file:
+        while chunk := encrypted_file.read(CHUNK_SIZE):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> None:
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
@@ -82,7 +108,6 @@ def main() -> None:
     if not 7 <= retention_days <= 365:
         raise RuntimeError("BACKUP_RETENTION_DAYS must be between 7 and 365")
 
-    cipher = Fernet(encryption_key)
     database_url, pgpass_line = pg_connection()
     now = datetime.now(timezone.utc)
     object_key = (
@@ -120,10 +145,7 @@ def main() -> None:
         ], env=command_env)
         run(["pg_restore", "--list", str(dump_path)])
 
-        raw_dump = dump_path.read_bytes()
-        encrypted = cipher.encrypt(raw_dump)
-        encrypted_path.write_bytes(encrypted)
-        digest = hashlib.sha256(encrypted).hexdigest()
+        digest = encrypt_file(dump_path, encrypted_path, encryption_key)
 
         LOG.info("Uploading encrypted backup to R2: %s", object_key)
         client.upload_file(
@@ -132,7 +154,7 @@ def main() -> None:
             object_key,
             ExtraArgs={
                 "ContentType": "application/octet-stream",
-                "Metadata": {"sha256": digest, "format": "fernet-encrypted-pg-dump"},
+                "Metadata": {"sha256": digest, "format": "aes-256-gcm-stream-v1"},
             },
         )
 
