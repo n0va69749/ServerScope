@@ -369,9 +369,15 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         return RedirectResponse("/billing?recurring=active", status_code=303)
 
     @router.get("/billing/recurring/fail")
-    def billing_auth_failed(request: Request):
-        if not request.session.get("user_id"):
+    def billing_auth_failed(request: Request, db: Session = Depends(get_db)):
+        user_id = request.session.get("user_id")
+        if not user_id:
             return RedirectResponse("/auth/login", status_code=303)
+        subscription = db.get(PaymentSubscription, str(user_id))
+        if subscription and subscription.status == "pending_auth":
+            subscription.status = "payment_failed"
+            subscription.updated_at = utcnow()
+            db.commit()
         return RedirectResponse("/billing?recurring=cancelled", status_code=303)
 
     @router.post("/api/billing/subscription/cancel")
