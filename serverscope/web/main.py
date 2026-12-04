@@ -531,8 +531,21 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
 
 
 @app.post("/auth/logout")
-def logout(request: Request):
-    require_csrf(request)
+async def logout(request: Request):
+    # Native HTML forms send CSRF values in the request body, not in a header.
+    # API requests continue to use require_csrf() and the X-CSRF-Token header.
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/x-www-form-urlencoded":
+        raise HTTPException(status_code=415, detail="지원하지 않는 로그아웃 요청 형식입니다.")
+    body = await request.body()
+    if len(body) > 8192:
+        raise HTTPException(status_code=413, detail="로그아웃 요청이 너무 큽니다.")
+    form = parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)
+    expected = request.session.get("csrf_token", "")
+    supplied = form.get("csrf", [""])[0]
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
+
     request.session.clear()
     return RedirectResponse("/", status_code=303)
 
