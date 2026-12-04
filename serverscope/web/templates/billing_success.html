@@ -46,7 +46,15 @@
             body: JSON.stringify({ paymentKey, orderId, amount })
           });
           const data = await response.json().catch(() => ({}));
+          if (data.status === 'pending_reconciliation' || response.status === 202) {
+            title.textContent = '결제 승인 상태 확인 중';
+            message.textContent = '결제 요청 결과가 아직 확정되지 않았습니다. 중복 결제를 시도하지 마세요. 잠시 후 구독 관리 화면에서 상태를 다시 확인해 주세요.';
+            return;
+          }
           if (!response.ok) throw new Error(data.detail || '결제 승인 확인에 실패했습니다.');
+          if (data.success !== true || data.status !== 'DONE') {
+            throw new Error('결제 승인 결과를 확인하지 못했습니다. 구독 관리 화면에서 상태를 확인해 주세요.');
+          }
           title.textContent = 'Pro 이용이 시작되었습니다';
           message.textContent = '결제 승인이 확인되었습니다. ServerScope Pro 이용 기간이 적용되었습니다.';
         } catch (error) {
