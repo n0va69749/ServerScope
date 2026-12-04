@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from urllib.parse import quote
 
-from .models import PaymentRecord, User, utcnow
+from .models import PaymentRecord, PaymentSubscription, User, utcnow
 from .payments import (
     PRO_MONTHLY_DAYS,
     PRO_MONTHLY_ORDER_NAME,
@@ -104,6 +104,9 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
     ):
         user = signed_in_user(request, db)
         require_test_mode()
+        recurring = db.get(PaymentSubscription, user.discord_id)
+        if recurring and recurring.status in {"active", "processing", "pending_first_charge", "pending_auth"}:
+            raise HTTPException(status_code=409, detail="자동 갱신 구독이 등록되어 있습니다. 먼저 구독 상태를 확인해 주세요.")
 
         order_id = create_order_id()
         record = PaymentRecord(
@@ -171,6 +174,8 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
         )
         if payment is None:
             raise HTTPException(status_code=404, detail="유효한 주문을 찾을 수 없습니다.")
+        if payment.payment_type != "one_time":
+            raise HTTPException(status_code=400, detail="일반 결제 주문이 아닙니다.")
         if payment.amount != amount or payment.amount != PRO_MONTHLY_PRICE:
             raise HTTPException(status_code=400, detail="주문 금액이 일치하지 않습니다.")
         if (utcnow() - _as_utc(payment.created_at)).total_seconds() > 30 * 60:
