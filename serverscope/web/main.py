@@ -27,6 +27,7 @@ from .models import (
     RegisteredGuild, User, UserPlan, WorkerGuild, WorkerState, utcnow,
 )
 from .plans import PLAN_LIMITS, ensure_user_plan, get_plan_usage, plan_context, settle_audit_quota
+from .payment_routes import build_payment_router
 
 ROOT = Path(__file__).resolve().parent
 settings = Settings.from_env()
@@ -43,6 +44,7 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT / "templates")
+app.include_router(build_payment_router(settings, SessionLocal, templates))
 
 
 @app.on_event("startup")
@@ -277,6 +279,7 @@ def billing_page(request: Request, db: Session = Depends(get_db)):
             "billing_interval": "월간" if record.billing_interval == "monthly" else "연간",
             "period_end": context["period_end"].astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y년 %m월 %d일"),
             "subscription_connected": is_pro and record.subscription_status == "active",
+            "payment_ready": settings.toss_test_ready,
         },
     )
 
