@@ -469,7 +469,9 @@ class WebApplicationTests(unittest.TestCase):
                     amount=4900,
                     order_name="ServerScope Pro 월간 이용권",
                     status="pending",
-                    created_at=utcnow(),
+                    # A confirming order must remain reconcilable even after the
+                    # ordinary 30-minute checkout window has elapsed.
+                    created_at=utcnow() - timedelta(hours=1),
                 ))
                 db.commit()
 
