@@ -44,6 +44,10 @@ class Settings:
         )
 
     @property
+    def billing_storage_ready(self) -> bool:
+        return bool(self.billing_encryption_key)
+
+    @property
     def oauth_ready(self) -> bool:
         return bool(
             self.discord_client_id
