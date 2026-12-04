@@ -123,7 +123,12 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         # Reconcile the stable order ID before retrying an ambiguous charge.
         existing = await find_payment_by_order(client, order_id)
         if existing is not None:
-            return existing, "found"
+            status = existing.get("status")
+            if status in {"CANCELED", "PARTIAL_CANCELED", "ABORTED", "EXPIRED"}:
+                return existing, "rejected"
+            if _payment_matches(existing, order_id):
+                return existing, "found"
+            return existing, "unknown"
         try:
             response = await client.post(
                 f"{TOSS_API}/v1/billing/{quote(billing_key, safe='')}",
@@ -138,7 +143,13 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
             )
             if response.is_success:
                 payload = response.json()
-                return (payload if isinstance(payload, dict) else None), "response"
+                if not isinstance(payload, dict):
+                    return None, "unknown"
+                if _payment_matches(payload, order_id):
+                    return payload, "response"
+                if payload.get("status") in {"CANCELED", "PARTIAL_CANCELED", "ABORTED", "EXPIRED"}:
+                    return payload, "rejected"
+                return payload, "unknown"
             if 400 <= response.status_code < 500 and response.status_code != 409:
                 try:
                     error_payload = response.json()
