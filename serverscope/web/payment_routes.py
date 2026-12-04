@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import secrets
+import uuid
+from datetime import timedelta, timezone
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import PaymentRecord, User, UserPlan, utcnow
+from .payments import (
+    PRO_MONTHLY_DAYS,
+    PRO_MONTHLY_ORDER_NAME,
+    PRO_MONTHLY_PRICE,
+    create_order_id,
+    ensure_test_credentials,
+    toss_basic_auth,
+    verify_pro_monthly_amount,
+)
+from .plans import ensure_user_plan, plan_context
+
+
+def _as_utc(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def build_payment_router(settings, session_factory, templates: Jinja2Templates) -> APIRouter:
+    router = APIRouter()
+
+    def get_db():
+        db = session_factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def signed_in_user(request: Request, db: Session) -> User:
+        user_id = request.session.get("user_id")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+        user = db.get(User, str(user_id))
+        if user is None:
+            request.session.clear()
+            raise HTTPException(status_code=401, detail="세션이 만료되었습니다.")
+        return user
+
+    def require_csrf(request: Request) -> None:
+        expected = request.session.get("csrf_token", "")
+        supplied = request.headers.get("x-csrf-token", "")
+        if not expected or not supplied or not secrets.compare_digest(expected, supplied):
+            raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
+
+    def require_test_mode() -> None:
+        try:
+            ensure_test_credentials(settings.toss_client_key, settings.toss_secret_key, settings.toss_mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    def apply_manual_pro(db: Session, user_id: str, payment: PaymentRecord, provider_payment: dict) -> None:
+        now = utcnow()
+        plan = ensure_user_plan(db, user_id)
+        start = now
+        if (
+            plan.plan == "pro"
+            and plan.subscription_status == "active"
+            and plan.current_period_end is not None
+        ):
+            existing_end = _as_utc(plan.current_period_end)
+            if existing_end > now:
+                start = existing_end
+        end = start + timedelta(days=PRO_MONTHLY_DAYS)
+
+        payment.status = "approved"
+        payment.provider_status = str(provider_payment.get("status", "DONE"))[:30]
+        payment.approved_at = now
+        payment.period_start = start
+        payment.period_end = end
+
+        plan.plan = "pro"
+        plan.billing_interval = "monthly"
+        plan.subscription_status = "active"
+        plan.current_period_start = start
+        plan.current_period_end = end
+        plan.updated_at = now
+
+    @router.post("/api/payments/orders")
+    def create_manual_order(
+        request: Request,
+        db: Session = Depends(get_db),
+        _: None = Depends(require_csrf),
+    ):
+        user = signed_in_user(request, db)
+        require_test_mode()
+
+        order_id = create_order_id()
+        record = PaymentRecord(
+            id=str(uuid.uuid4()),
+            user_id=user.discord_id,
+            order_id=order_id,
+            payment_type="one_time",
+            amount=PRO_MONTHLY_PRICE,
+            order_name=PRO_MONTHLY_ORDER_NAME,
+            status="pending",
+        )
+        db.add(record)
+        db.commit()
+
+        base_url = str(request.base_url).rstrip("/")
+        return {
+            "clientKey": settings.toss_client_key,
+            "customerKey": "ss_" + secrets.token_urlsafe(24),
+            "orderId": order_id,
+            "orderName": PRO_MONTHLY_ORDER_NAME,
+            "amount": {"value": PRO_MONTHLY_PRICE, "currency": "KRW"},
+            "successUrl": base_url + "/billing/success",
+            "failUrl": base_url + "/billing?payment=failed",
+        }
+
+    @router.get("/billing/success", response_class=HTMLResponse)
+    def payment_success_page(request: Request):
+        if not request.session.get("user_id"):
+            return RedirectResponse("/auth/login", status_code=303)
+        csrf = request.session.get("csrf_token", "")
+        return templates.TemplateResponse(
+            request=request,
+            name="billing_success.html",
+            context={"csrf": csrf},
+        )
+
+    @router.post("/api/payments/confirm")
+    async def confirm_manual_payment(
+        request: Request,
+        db: Session = Depends(get_db),
+        _: None = Depends(require_csrf),
+    ):
+        user = signed_in_user(request, db)
+        require_test_mode()
+
+        try:
+            payload = await request.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="결제 승인 요청 형식이 올바르지 않습니다.") from exc
+
+        payment_key = payload.get("paymentKey") if isinstance(payload, dict) else None
+        order_id = payload.get("orderId") if isinstance(payload, dict) else None
+        amount = payload.get("amount") if isinstance(payload, dict) else None
+        if not isinstance(payment_key, str) or not payment_key or len(payment_key) > 200:
+            raise HTTPException(status_code=400, detail="결제 식별 정보가 올바르지 않습니다.")
+        if not isinstance(order_id, str) or not order_id:
+            raise HTTPException(status_code=400, detail="주문 정보가 올바르지 않습니다.")
+        if not verify_pro_monthly_amount(amount):
+            raise HTTPException(status_code=400, detail="결제 금액이 올바르지 않습니다.")
+
+        payment = db.scalar(
+            select(PaymentRecord)
+            .where(PaymentRecord.order_id == order_id, PaymentRecord.user_id == user.discord_id)
+            .with_for_update()
+        )
+        if payment is None:
+            raise HTTPException(status_code=404, detail="유효한 주문을 찾을 수 없습니다.")
+        if payment.amount != amount or payment.amount != PRO_MONTHLY_PRICE:
+            raise HTTPException(status_code=400, detail="주문 금액이 일치하지 않습니다.")
+        if payment.status == "approved":
+            if payment.payment_key != payment_key:
+                raise HTTPException(status_code=409, detail="이미 다른 결제 정보로 처리된 주문입니다.")
+            return {"success": True, "status": "DONE", "alreadyApproved": True}
+        if payment.status not in {"pending", "confirming"}:
+            raise HTTPException(status_code=409, detail="이미 처리할 수 없는 주문입니다.")
+        if payment.payment_key and payment.payment_key != payment_key:
+            raise HTTPException(status_code=409, detail="주문에 연결된 결제 정보가 다릅니다.")
+
+        payment.payment_key = payment_key
+        payment.status = "confirming"
+        db.commit()
+
+        auth_header = toss_basic_auth(settings.toss_secret_key)
+        provider_payment = None
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            try:
+                response = await client.post(
+                    "https://api.tosspayments.com/v1/payments/confirm",
+                    json={"paymentKey": payment_key, "orderId": order_id, "amount": payment.amount},
+                    headers={"Authorization": auth_header, "Content-Type": "application/json"},
+                )
+                if response.is_success:
+                    provider_payment = response.json()
+                else:
+                    # A failed confirm response can be ambiguous; query the payment before deciding.
+                    query = await client.get(
+                        "https://api.tosspayments.com/v1/payments/" + payment_key,
+                        headers={"Authorization": auth_header},
+                    )
+                    if query.is_success:
+                        provider_payment = query.json()
+                    else:
+                        payment.status = "failed"
+                        payment.provider_status = "FAILED"
+                        db.commit()
+                        raise HTTPException(status_code=400, detail="결제가 승인되지 않았습니다. 결제 내역을 확인한 뒤 다시 시도해 주세요.")
+            except httpx.HTTPError as exc:
+                db.rollback()
+                raise HTTPException(status_code=502, detail="결제 승인 상태를 확인하지 못했습니다. 잠시 후 결제 내역을 다시 확인해 주세요.") from exc
+
+        if (
+            not isinstance(provider_payment, dict)
+            or provider_payment.get("status") != "DONE"
+            or provider_payment.get("orderId") != order_id
+            or provider_payment.get("paymentKey") != payment_key
+            or provider_payment.get("totalAmount") != payment.amount
+        ):
+            payment.status = "failed"
+            payment.provider_status = str((provider_payment or {}).get("status", "UNKNOWN"))[:30]
+            db.commit()
+            raise HTTPException(status_code=400, detail="결제 승인 정보를 검증하지 못했습니다.")
+
+        apply_manual_pro(db, user.discord_id, payment, provider_payment)
+        db.commit()
+        return {
+            "success": True,
+            "status": "DONE",
+            "plan": plan_context(db, user.discord_id)["plan"],
+            "periodEnd": payment.period_end.isoformat() if payment.period_end else None,
+        }
+
+    return router
