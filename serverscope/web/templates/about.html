@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6fb">
+  <meta name="description" content="ServerScope는 Discord 서버의 권한과 주요 설정을 점검하고 결과를 정리하는 서버 관리 도구입니다.">
+  <title>ServerScope 소개 — 서버 관리를 더 명확하게</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-right-drawer-2">
+</head>
+<body>
+  <main class="main-area about-page">
+    <header class="topbar">
+      <a class="brand" href="/home" aria-label="ServerScope 홈으로 이동">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>server<span class="brand-light">scope</span></span>
+      </a>
+      <div class="topbar-actions">
+        <a class="quiet-button" href="/">대시보드</a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="site-drawer"><span></span><span></span><span></span></button>
+      </div>
+    </header>
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <aside class="site-drawer" id="site-drawer" aria-hidden="true">
+      <div class="drawer-head"><div><div class="eyebrow">SERVERSCOPE MENU</div><h2>메뉴</h2></div><button class="drawer-close" id="drawer-close" type="button" aria-label="메뉴 닫기">×</button></div>
+      <nav class="drawer-nav" aria-label="사이트 메뉴">
+        <a class="drawer-link" href="/"><span>01</span><b>대시보드</b><i>↗</i></a>
+        <a class="drawer-link" href="/about"><span>02</span><b>ServerScope 소개</b><i>↗</i></a>
+        <a class="drawer-link" href="/pricing"><span>03</span><b>요금제</b><i>↗</i></a>
+        <a class="drawer-link" href="/invite"><span>04</span><b>봇 초대하기</b><i>↗</i></a>
+      </nav>
+      <div class="drawer-bottom"><div class="drawer-status"><span class="status-dot"></span> 서버 관리 도구</div><a class="drawer-login" href="/auth/login">디스코드로 로그인 <span>↗</span></a><small>© 2026 SERVERSCOPE</small></div>
+    </aside>
+
+    <section class="about-hero">
+      <div class="about-hero-copy">
+        <div class="about-kicker">ABOUT SERVERSCOPE <span></span> DISCORD SERVER AUDIT</div>
+        <h1>서버를 운영하는 일,<br><em>더 명확하게.</em></h1>
+        <p>ServerScope는 Discord 서버의 주요 권한과 설정을 점검하고, 확인이 필요한 항목을 한눈에 정리해 주는 서버 관리 도구입니다.</p>
+        <div class="about-hero-actions"><a class="about-primary" href="/auth/login">내 서버 점검하기 <span>↗</span></a><a class="about-secondary" href="/pricing">요금제 살펴보기</a></div>
+      </div>
+      <div class="about-visual" aria-hidden="true">
+        <div class="about-visual-orbit orbit-a"></div><div class="about-visual-orbit orbit-b"></div>
+        <div class="about-visual-card">
+          <div class="about-visual-top"><span>SERVER OVERVIEW</span><b>LIVE</b></div>
+          <div class="about-visual-symbol">S</div>
+          <div class="about-visual-line line-long"></div><div class="about-visual-line line-short"></div>
+          <div class="about-visual-bottom"><span>PERMISSION CHECK</span><span>◈</span></div>
+        </div>
+        <div class="about-float float-one">ROLE PERMISSIONS <b>✓</b></div>
+        <div class="about-float float-two">CHANNEL ACCESS <b>↗</b></div>
+      </div>
+    </section>
+
+    <section class="about-section about-intro">
+      <div class="about-section-label">WHY SERVERSCOPE</div>
+      <div class="about-intro-copy"><h2>복잡한 서버 설정을<br>한곳에서 살펴보세요.</h2><p>서버 규모가 커질수록 역할과 채널 설정을 일일이 확인하기 어려워집니다. ServerScope는 주요 설정을 점검 결과로 모아 관리자가 확인해야 할 부분을 빠르게 파악하도록 돕습니다.</p></div>
+    </section>
+
+    <section class="about-section">
+      <div class="about-section-heading"><div><div class="about-section-label">CORE FEATURES</div><h2>필요한 점검을, 필요한 곳에.</h2></div><p>서버 운영 과정에서 자주 확인하는 항목을 중심으로 구성했습니다.</p></div>
+      <div class="about-feature-grid">
+        <article class="about-feature"><span class="about-feature-index">01 / ACCESS</span><div class="about-feature-icon">⌘</div><h3>역할 권한 점검</h3><p>역할에 부여된 주요 권한을 살펴보고 주의가 필요한 설정을 확인할 수 있습니다.</p></article>
+        <article class="about-feature"><span class="about-feature-index">02 / CHANNELS</span><div class="about-feature-icon">▤</div><h3>채널 접근 설정</h3><p>채널별 공개 범위와 접근 권한을 확인해 예상과 다른 접근 설정을 찾는 데 도움을 줍니다.</p></article>
+        <article class="about-feature"><span class="about-feature-index">03 / REPORTS</span><div class="about-feature-icon">◷</div><h3>검사 결과와 기록</h3><p>검사 결과를 확인하고 이전 기록을 다시 열어 변경 사항을 비교하는 데 활용할 수 있습니다.</p></article>
+        <article class="about-feature"><span class="about-feature-index">04 / WORKSPACE</span><div class="about-feature-icon">✧</div><h3>서버별 관리</h3><p>관리 권한이 있는 서버를 등록하고, 대시보드에서 검사 상태와 이용량을 확인할 수 있습니다.</p></article>
+      </div>
+    </section>
+
+    <section class="about-process">
+      <div class="about-section-label">HOW IT WORKS</div><h2>시작은 간단합니다.</h2>
+      <div class="about-steps">
+        <div class="about-step"><span>01</span><h3>Discord 계정 연결</h3><p>Discord 계정으로 로그인해 서버 관리 권한을 확인합니다.</p></div>
+        <div class="about-step"><span>02</span><h3>봇 초대 및 서버 등록</h3><p>점검할 서버에 봇을 초대한 뒤 대시보드에서 서버를 등록합니다.</p></div>
+        <div class="about-step"><span>03</span><h3>검사하고 결과 확인</h3><p>검사를 실행하고 결과와 권장 확인 항목을 살펴봅니다.</p></div>
+      </div>
+    </section>
+
+    <section class="about-disclaimer"><div><div class="about-section-label">A NOTE ON SECURITY</div><h2>점검 결과는 관리 판단을 돕는 참고 자료입니다.</h2><p>ServerScope의 검사는 설정 상태를 살펴보기 위한 보조 도구입니다. 모든 보안 문제를 탐지하거나 서버의 안전을 보장하지는 않으므로, 결과를 확인한 뒤 서버 상황에 맞게 직접 검토해 주세요.</p></div><a href="/invite">봇 초대 안내 보기 <span>↗</span></a></section>
+    <footer class="about-footer"><a href="/home">serverscope</a><span>© 2026 ServerScope</span><span>Discord server management, made clearer.</span></footer>
+  </main>
+  <script src="/static/js/redesign.js?v=20261204-right-drawer-2" defer></script>
+</body>
+</html>
