@@ -6,12 +6,12 @@
   <meta name="csrf-token" content="{{ csrf }}">
   <meta name="theme-color" content="#f5f6fb">
   <meta name="description" content="Discord 서버의 권한과 주요 설정을 점검하는 ServerScope 대시보드입니다.">
-  <title>ServerScope — 서버 관리 워크스페이스</title>
+  <title>ServerScope — 대시보드</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
-  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-redesign-1">
+  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-original-drawer">
 </head>
 <body>
   <div class="app-shell" id="top">
@@ -41,14 +41,10 @@
         </div>
         <nav class="drawer-nav" aria-label="사이트 메뉴">
           <a class="drawer-link" href="/"><span>01</span><b>대시보드</b><i>↗</i></a>
-          {% if user %}
-          <a class="drawer-link" href="/#servers"><span>02</span><b>서버 목록</b><i>↗</i></a>
-          <a class="drawer-link" href="/#history"><span>03</span><b>검사 기록</b><i>↗</i></a>
-          {% endif %}
-          <a class="drawer-link" href="/about"><span>04</span><b>ServerScope 소개</b><i>↗</i></a>
-          <a class="drawer-link" href="/pricing"><span>05</span><b>요금제</b><i>↗</i></a>
-          <a class="drawer-link" href="/invite"><span>06</span><b>봇 초대하기</b><i>↗</i></a>
-          {% if user %}<a class="drawer-link" href="/billing"><span>07</span><b>결제 및 구독 관리</b><i>↗</i></a>{% endif %}
+          <a class="drawer-link" href="/about"><span>02</span><b>ServerScope 소개</b><i>↗</i></a>
+          <a class="drawer-link" href="/pricing"><span>03</span><b>요금제</b><i>↗</i></a>
+          {% if bot_invite_url %}<a class="drawer-link" href="/invite"><span>04</span><b>봇 초대하기</b><i>↗</i></a>{% endif %}
+          {% if user %}<a class="drawer-link" href="/billing"><span>05</span><b>결제 및 구독 관리</b><i>↗</i></a>{% endif %}
         </nav>
         <div class="drawer-bottom">
           <div class="drawer-status"><span class="status-dot"></span> 서비스 정상 운영</div>
@@ -57,11 +53,13 @@
         </div>
       </aside>
 
+
+
       <section class="page-content">
         <div class="page-heading">
           <div>
-            <div class="eyebrow">SERVER MANAGEMENT / OVERVIEW</div>
-            <h1>서버 개요</h1>
+            <div class="eyebrow">SERVER MANAGEMENT / DASHBOARD</div>
+            <h1>대시보드</h1>
             <p class="page-description">Discord 서버의 상태와 주요 설정을 한곳에서 확인하고 관리하세요.</p>
           </div>
           <div class="heading-date"><span class="live-dot"></span> 연결 상태</div>
@@ -170,6 +168,6 @@
   </div>
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
   {% if user %}<script src="/static/js/app.js?v=20261204-redesign-nav" defer></script>{% endif %}
-  <script src="/static/js/redesign.js?v=20261204-redesign-nav" defer></script>
+  <script src="/static/js/redesign.js?v=20261204-original-drawer" defer></script>
 </body>
 </html>

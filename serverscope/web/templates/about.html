@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
-  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-right-drawer-2">
+  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-original-drawer">
 </head>
 <body>
   <main class="main-area about-page">
@@ -20,7 +20,14 @@
         <span>server<span class="brand-light">scope</span></span>
       </a>
       <div class="topbar-actions">
-        <a class="quiet-button" href="/">대시보드</a>
+        {% if user %}
+        <div class="user-chip">
+          {% if user.avatar %}<img src="https://cdn.discordapp.com/avatars/{{ user.discord_id }}/{{ user.avatar }}.png?size=64" alt="">{% else %}<span class="avatar-fallback">{{ (user.global_name or user.username)[:1] }}</span>{% endif %}
+          <span>{{ user.global_name or user.username }}</span>
+        </div>
+        {% else %}
+        <a class="quiet-button" href="/auth/login">로그인</a>
+        {% endif %}
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="site-drawer"><span></span><span></span><span></span></button>
       </div>
     </header>
@@ -29,14 +36,10 @@
       <div class="drawer-head"><div><div class="eyebrow">SERVERSCOPE MENU</div><h2>메뉴</h2></div><button class="drawer-close" id="drawer-close" type="button" aria-label="메뉴 닫기">×</button></div>
       <nav class="drawer-nav" aria-label="사이트 메뉴">
         <a class="drawer-link" href="/"><span>01</span><b>대시보드</b><i>↗</i></a>
-        {% if user %}
-        <a class="drawer-link" href="/#servers"><span>02</span><b>서버 목록</b><i>↗</i></a>
-        <a class="drawer-link" href="/#history"><span>03</span><b>검사 기록</b><i>↗</i></a>
-        {% endif %}
-        <a class="drawer-link" href="/about"><span>04</span><b>ServerScope 소개</b><i>↗</i></a>
-        <a class="drawer-link" href="/pricing"><span>05</span><b>요금제</b><i>↗</i></a>
-        <a class="drawer-link" href="/invite"><span>06</span><b>봇 초대하기</b><i>↗</i></a>
-        {% if user %}<a class="drawer-link" href="/billing"><span>07</span><b>결제 및 구독 관리</b><i>↗</i></a>{% endif %}
+        <a class="drawer-link" href="/about"><span>02</span><b>ServerScope 소개</b><i>↗</i></a>
+        <a class="drawer-link" href="/pricing"><span>03</span><b>요금제</b><i>↗</i></a>
+        <a class="drawer-link" href="/invite"><span>04</span><b>봇 초대하기</b><i>↗</i></a>
+        {% if user %}<a class="drawer-link" href="/billing"><span>05</span><b>결제 및 구독 관리</b><i>↗</i></a>{% endif %}
       </nav>
       <div class="drawer-bottom"><div class="drawer-status"><span class="status-dot"></span> 서비스 정상 운영</div>
         {% if user %}<form action="/auth/logout" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="drawer-logout" type="submit">로그아웃 <span>↗</span></button></form>{% else %}<a class="drawer-login" href="/auth/login">디스코드로 로그인 <span>↗</span></a>{% endif %}
@@ -90,6 +93,6 @@
     <section class="about-disclaimer"><div><div class="about-section-label">A NOTE ON SECURITY</div><h2>점검 결과는 관리 판단을 돕는 참고 자료입니다.</h2><p>ServerScope의 검사는 설정 상태를 살펴보기 위한 보조 도구입니다. 모든 보안 문제를 탐지하거나 서버의 안전을 보장하지는 않으므로, 결과를 확인한 뒤 서버 상황에 맞게 직접 검토해 주세요.</p></div><a href="/invite">봇 초대 안내 보기 <span>↗</span></a></section>
     <footer class="about-footer"><a href="/home">serverscope</a><span>© 2026 ServerScope</span><span>Discord server management, made clearer.</span></footer>
   </main>
-  <script src="/static/js/redesign.js?v=20261204-right-drawer-2" defer></script>
+  <script src="/static/js/redesign.js?v=20261204-original-drawer" defer></script>
 </body>
 </html>

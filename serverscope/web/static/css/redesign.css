@@ -410,8 +410,7 @@ body:has(.result-card) { background: radial-gradient(circle at 50% 0%,#eee9ff,#f
   *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-
-/* Right-side navigation drawer */
+/* Right-side menu button and drawer */
 .app-shell { display:block !important; }
 .main-area { margin-left:0 !important; min-width:0; }
 .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; height:76px; padding:0 clamp(20px,5vw,68px); }
@@ -460,7 +459,6 @@ body.drawer-open .site-drawer { transform:translateX(0); visibility:visible; }
 @media(prefers-reduced-motion:reduce) {
   .site-drawer,.drawer-backdrop,.drawer-link,.menu-toggle span { transition:none !important; }
 }
-
 
 /* ServerScope introduction page */
 .about-page { min-height:100vh; background:#f6f6fb; }
