@@ -1,4 +1,5 @@
 import base64
+from dataclasses import replace
 import json
 import os
 import re
@@ -92,9 +93,33 @@ class WebApplicationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("ServerScope에 로그인", response.text)
         self.assertIn('name="consent"', response.text)
+        self.assertLess(response.text.index('id="login-consent"'), response.text.index('class="auth-discord-button"'))
+        self.assertEqual(response.text.count('class="auth-discord-button"'), 1)
         self.assertIn('href="/terms"', response.text)
         self.assertIn('href="/privacy"', response.text)
         self.assertNotIn("discord.com/oauth2/authorize", response.headers.get("location", ""))
+
+    def test_oauth_readiness_rejects_localhost_redirect_in_production(self):
+        candidate = replace(
+            settings,
+            discord_client_id="test-client",
+            discord_client_secret="test-secret",
+            discord_redirect_uri="http://localhost:8000/auth/callback",
+            session_secret="x" * 48,
+            cookie_secure=True,
+        )
+        self.assertFalse(candidate.oauth_ready)
+
+    def test_oauth_readiness_accepts_https_callback(self):
+        candidate = replace(
+            settings,
+            discord_client_id="test-client",
+            discord_client_secret="test-secret",
+            discord_redirect_uri="https://serverscope.onrender.com/auth/callback",
+            session_secret="x" * 48,
+            cookie_secure=True,
+        )
+        self.assertTrue(candidate.oauth_ready)
 
     def test_login_post_requires_csrf_and_consent(self):
         with TestClient(app) as client:
