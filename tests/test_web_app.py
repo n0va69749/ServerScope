@@ -178,6 +178,30 @@ class WebApplicationTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 403)
         self.assertIn("다시 로그인", raised.exception.detail)
 
+    def test_billing_page_shows_recurring_disabled_by_default(self):
+        user_id = "100000000000000091"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="billing-test",
+                    global_name="Billing Test User",
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            response = client.get("/billing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("자동 갱신 구독", response.text)
+        self.assertIn("자동결제 비활성화", response.text)
+        self.assertIn("운영 설정에서는 비활성화", response.text)
+
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
             response = client.get("/api/me")
