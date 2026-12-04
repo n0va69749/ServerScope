@@ -178,15 +178,17 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
             raise HTTPException(status_code=400, detail="일반 결제 주문이 아닙니다.")
         if payment.amount != amount or payment.amount != PRO_MONTHLY_PRICE:
             raise HTTPException(status_code=400, detail="주문 금액이 일치하지 않습니다.")
-        if (utcnow() - _as_utc(payment.created_at)).total_seconds() > 30 * 60:
-            if payment.status == "pending":
-                payment.status = "expired"
-                db.commit()
-            raise HTTPException(status_code=410, detail="주문 유효 시간이 지났습니다. 새 주문을 만들어 주세요.")
         if payment.status == "approved":
             if payment.payment_key != payment_key:
                 raise HTTPException(status_code=409, detail="이미 다른 결제 정보로 처리된 주문입니다.")
             return {"success": True, "status": "DONE", "alreadyApproved": True}
+        order_age_seconds = (utcnow() - _as_utc(payment.created_at)).total_seconds()
+        if order_age_seconds > 30 * 60 and payment.status == "pending":
+            payment.status = "expired"
+            db.commit()
+            raise HTTPException(status_code=410, detail="주문 유효 시간이 지났습니다. 새 주문을 만들어 주세요.")
+        if order_age_seconds > 30 * 60 and payment.status != "confirming":
+            raise HTTPException(status_code=410, detail="주문 유효 시간이 지났습니다. 새 주문을 만들어 주세요.")
         if payment.status not in {"pending", "confirming"}:
             raise HTTPException(status_code=409, detail="이미 처리할 수 없는 주문입니다.")
         if payment.payment_key and payment.payment_key != payment_key:
