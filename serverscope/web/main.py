@@ -547,6 +547,15 @@ async def logout(request: Request):
         raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
     request.session.clear()
     response = RedirectResponse("/", status_code=303)
+    # Explicitly expire the browser cookie as well as clearing server-side
+    # request state, so stale client cookies cannot keep the account signed in.
+    response.delete_cookie(
+        key="serverscope_session",
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
     response.headers["Cache-Control"] = "no-store"
     return response
 
