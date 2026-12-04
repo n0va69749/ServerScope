@@ -417,43 +417,56 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         _: None = Depends(require_csrf),
     ):
         user = signed_in_user(request, db)
-        # Cancellation must remain available even if new recurring enrollment is disabled.
+        # Cancellation remains available even when new recurring enrollment is disabled.
         try:
             ensure_test_credentials(settings.toss_client_key, settings.toss_secret_key, settings.toss_mode)
         except ValueError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+
         subscription = db.scalar(
             select(PaymentSubscription)
             .where(PaymentSubscription.user_id == user.discord_id)
             .with_for_update()
         )
-        if subscription is None or subscription.status not in {
-            "active", "pending_auth", "payment_failed", "past_due"
-        }:
+        allowed_states = {"active", "pending_auth", "payment_failed", "past_due", "cancel_pending"}
+        if subscription is None or subscription.status not in allowed_states:
             raise HTTPException(status_code=404, detail="해지할 자동결제 구독을 찾을 수 없습니다.")
 
+        # Stop future scheduler charges first. Keep the encrypted key until Toss
+        # confirms deletion, so a failed deletion can be retried safely.
+        subscription.status = "cancel_pending"
+        subscription.cancel_at_period_end = True
+        subscription.next_billing_at = None
+        subscription.renewal_order_id = None
+        subscription.renewal_started_at = None
+        subscription.updated_at = utcnow()
+        db.commit()
+
         if subscription.billing_key_encrypted:
-            billing_key = decrypt_billing_key(
-                subscription.billing_key_encrypted, settings.billing_encryption_key
-            )
             try:
+                billing_key = decrypt_billing_key(
+                    subscription.billing_key_encrypted, settings.billing_encryption_key
+                )
                 async with httpx.AsyncClient(timeout=20.0) as client:
                     response = await client.delete(
                         f"{TOSS_API}/v1/billing/{quote(billing_key, safe='')}",
                         headers=auth_headers(),
                     )
-                if not response.is_success:
-                    raise HTTPException(status_code=502, detail="결제수단 해지 요청을 완료하지 못했습니다.")
-            except httpx.HTTPError as exc:
-                db.rollback()
-                raise HTTPException(status_code=502, detail="결제수단 해지 상태를 확인하지 못했습니다.") from exc
+                # A 404 means the provider no longer has this key, which is
+                # already the intended result of cancellation.
+                if not response.is_success and response.status_code != 404:
+                    raise HTTPException(
+                        status_code=502,
+                        detail="자동결제는 먼저 중단했지만 결제수단 삭제 확인이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.",
+                    )
+            except (httpx.HTTPError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail="자동결제는 먼저 중단했지만 결제수단 삭제를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+                ) from exc
 
         subscription.status = "canceled"
-        subscription.cancel_at_period_end = True
         subscription.billing_key_encrypted = None
-        subscription.next_billing_at = None
-        subscription.renewal_order_id = None
-        subscription.renewal_started_at = None
         subscription.updated_at = utcnow()
         db.commit()
         return {"success": True, "status": "canceled"}
