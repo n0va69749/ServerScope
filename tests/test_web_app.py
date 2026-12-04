@@ -89,7 +89,7 @@ class WebApplicationTests(unittest.TestCase):
     def test_logout_requires_csrf_token(self):
         with TestClient(app) as client:
             client.get("/")
-            response = client.post("/auth/logout", data={}, follow_redirects=False)
+            response = client.post("/auth/logout", data={"csrf": ""}, follow_redirects=False)
         self.assertEqual(response.status_code, 403)
         self.assertIn("요청 검증", response.text)
 
