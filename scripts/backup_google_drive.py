@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from cryptography.fernet import Fernet
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -24,7 +25,6 @@ def required_env(name: str) -> str:
 
 
 def database_connection_env(database_url: str, password_file: Path) -> tuple[str, dict[str, str]]:
-    # SQLAlchemy driver-qualified URLs are not accepted by pg_dump.
     normalized = database_url.replace("postgresql+psycopg://", "postgresql://", 1)
     parsed = urlparse(normalized)
     if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname or not parsed.path.strip("/"):
@@ -32,10 +32,18 @@ def database_connection_env(database_url: str, password_file: Path) -> tuple[str
 
     password = unquote(parsed.password or "")
     if password:
-        # Keep credentials out of process arguments and logs.
-        escaped_password = password.replace("\\", "\\\\").replace(":", "\\:")
+        def escape_pgpass(value: str) -> str:
+            return value.replace("\\", "\\\\").replace(":", "\\:")
+
+        database = parsed.path.lstrip("/").split("?", 1)[0]
         password_file.write_text(
-            f"{parsed.hostname}:{parsed.port or 5432}:{parsed.path.lstrip('/').split('?')[0]}:{unquote(parsed.username or '')}:{escaped_password}\n",
+            ":".join([
+                escape_pgpass(parsed.hostname),
+                str(parsed.port or 5432),
+                escape_pgpass(database),
+                escape_pgpass(unquote(parsed.username or "")),
+                escape_pgpass(password),
+            ]) + "\n",
             encoding="utf-8",
         )
         password_file.chmod(0o600)
@@ -63,7 +71,7 @@ def upload_backup(service, file_path: Path, folder_id: str) -> str:
         "name": file_path.name,
         "mimeType": "application/octet-stream",
         "parents": [folder_id],
-        "description": "ServerScope PostgreSQL automated backup",
+        "description": "Encrypted ServerScope PostgreSQL automated backup",
     }
     media = MediaFileUpload(
         str(file_path), mimetype="application/octet-stream", resumable=True
@@ -117,16 +125,23 @@ def prune_old_backups(service, folder_id: str, retention_days: int) -> int:
 def main() -> None:
     database_url = required_env("DATABASE_URL")
     folder_id = required_env("GOOGLE_DRIVE_FOLDER_ID")
+    encryption_key = required_env("BACKUP_ENCRYPTION_KEY")
     retention_days = int(os.getenv("BACKUP_RETENTION_DAYS", "30"))
     if not 7 <= retention_days <= 365:
         raise RuntimeError("BACKUP_RETENTION_DAYS는 7~365 사이여야 합니다.")
 
+    try:
+        cipher = Fernet(encryption_key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError) as exc:
+        raise RuntimeError("BACKUP_ENCRYPTION_KEY 형식이 올바르지 않습니다.") from exc
+
     now = datetime.now(timezone.utc)
-    filename = f"{BACKUP_PREFIX}{now:%Y%m%dT%H%M%SZ}.dump"
+    filename = f"{BACKUP_PREFIX}{now:%Y%m%dT%H%M%SZ}.dump.enc"
 
     with tempfile.TemporaryDirectory(prefix="serverscope-backup-") as temp_dir:
         temp = Path(temp_dir)
-        dump_path = temp / filename
+        dump_path = temp / "database.dump"
+        encrypted_path = temp / filename
         password_file = temp / ".pgpass"
         dbname, env = database_connection_env(database_url, password_file)
 
@@ -148,7 +163,6 @@ def main() -> None:
         if not dump_path.is_file() or dump_path.stat().st_size == 0:
             raise RuntimeError("pg_dump 결과 파일이 비어 있습니다.")
 
-        # Validate archive structure before sending it to Drive.
         subprocess.run(
             ["pg_restore", "--list", str(dump_path)],
             check=True,
@@ -157,12 +171,15 @@ def main() -> None:
             timeout=120,
         )
 
+        encrypted_path.write_bytes(cipher.encrypt(dump_path.read_bytes()))
+        encrypted_size = encrypted_path.stat().st_size
+
         drive = make_drive_service()
-        file_id = upload_backup(drive, dump_path, folder_id)
+        file_id = upload_backup(drive, encrypted_path, folder_id)
         deleted = prune_old_backups(drive, folder_id, retention_days)
 
     print(
-        f"BACKUP_SUCCESS name={filename} bytes={dump_path.stat().st_size} "
+        f"BACKUP_SUCCESS name={filename} bytes={encrypted_size} "
         f"drive_file_id={file_id} old_backups_deleted={deleted}"
     )
 
