@@ -105,7 +105,7 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
         user = signed_in_user(request, db)
         require_test_mode()
         recurring = db.get(PaymentSubscription, user.discord_id)
-        if recurring and recurring.status in {"active", "processing", "pending_first_charge", "pending_auth"}:
+        if recurring and recurring.status in {"active", "processing", "pending_first_charge", "pending_auth", "issuing_key"}:
             raise HTTPException(status_code=409, detail="자동 갱신 구독이 등록되어 있습니다. 먼저 구독 상태를 확인해 주세요.")
 
         order_id = create_order_id()
