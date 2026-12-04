@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ class Settings:
         return cls(
             discord_client_id=os.getenv("DISCORD_CLIENT_ID", ""),
             discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", ""),
-            discord_redirect_uri=os.getenv("DISCORD_REDIRECT_URI", "http://localhost:8000/auth/callback"),
+            discord_redirect_uri=os.getenv("DISCORD_REDIRECT_URI", "").strip(),
             session_secret=os.getenv("SESSION_SECRET", ""),
             database_url=os.getenv("DATABASE_URL", "sqlite:///./serverscope.db"),
             cookie_secure=os.getenv("COOKIE_SECURE", "true").lower() in {"1", "true", "yes"},
@@ -72,9 +73,23 @@ class Settings:
 
     @property
     def oauth_ready(self) -> bool:
+        redirect = urlparse(self.discord_redirect_uri)
+        secure_redirect = redirect.scheme == "https" and bool(redirect.hostname)
+        local_dev_redirect = (
+            not self.cookie_secure
+            and redirect.scheme == "http"
+            and redirect.hostname in {"localhost", "127.0.0.1"}
+        )
+        valid_redirect = (
+            redirect.path == "/auth/callback"
+            and not redirect.username
+            and not redirect.password
+            and not redirect.fragment
+            and (secure_redirect or local_dev_redirect)
+        )
         return bool(
             self.discord_client_id
             and self.discord_client_secret
-            and self.discord_redirect_uri
+            and valid_redirect
             and len(self.session_secret) >= 32
         )
