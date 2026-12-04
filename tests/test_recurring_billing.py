@@ -43,12 +43,16 @@ class RecurringBillingHelperTests(unittest.TestCase):
             "orderId": "order_123456",
             "totalAmount": PRO_MONTHLY_PRICE,
             "paymentKey": "payment_key",
+            "type": "BILLING",
+            "card": {"number": "123456******1234"},
         }
         self.assertTrue(_payment_matches(valid, "order_123456"))
         self.assertFalse(_payment_matches(valid, "another_order"))
         self.assertFalse(_payment_matches({**valid, "totalAmount": PRO_MONTHLY_PRICE + 1}, "order_123456"))
         self.assertFalse(_payment_matches({**valid, "status": "IN_PROGRESS"}, "order_123456"))
         self.assertFalse(_payment_matches({**valid, "paymentKey": ""}, "order_123456"))
+        self.assertFalse(_payment_matches({**valid, "type": "NORMAL"}, "order_123456"))
+        self.assertFalse(_payment_matches({**valid, "card": None}, "order_123456"))
 
     def test_recurring_is_disabled_by_default(self):
         self.assertFalse(settings().toss_billing_ready)
@@ -59,7 +63,7 @@ class RecurringBillingHelperTests(unittest.TestCase):
         key = Fernet.generate_key().decode("ascii")
         ready = settings(
             toss_client_key="test_client",
-            toss_secret_key="test_secret",
+            toss_secret_key="test_sk_demo",
             toss_mode="test",
             billing_encryption_key=key,
             toss_billing_enabled=True,
@@ -69,13 +73,23 @@ class RecurringBillingHelperTests(unittest.TestCase):
 
         no_cron_secret = settings(
             toss_client_key="test_client",
-            toss_secret_key="test_secret",
+            toss_secret_key="test_sk_demo",
             toss_mode="test",
             billing_encryption_key=key,
             toss_billing_enabled=True,
             billing_cron_secret="short",
         )
         self.assertFalse(no_cron_secret.toss_billing_ready)
+
+        unsupported_gsk = settings(
+            toss_client_key="test_client",
+            toss_secret_key="test_gsk_demo",
+            toss_mode="test",
+            billing_encryption_key=key,
+            toss_billing_enabled=True,
+            billing_cron_secret="x" * 40,
+        )
+        self.assertFalse(unsupported_gsk.toss_billing_ready)
 
 
 if __name__ == "__main__":
