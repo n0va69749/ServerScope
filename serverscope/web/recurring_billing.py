@@ -1,0 +1,480 @@
+from __future__ import annotations
+
+import calendar
+import secrets
+import uuid
+from datetime import datetime, timezone
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from .models import PaymentRecord, PaymentSubscription, User, utcnow
+from .payments import (
+    PRO_MONTHLY_ORDER_NAME,
+    PRO_MONTHLY_PRICE,
+    create_order_id,
+    decrypt_billing_key,
+    encrypt_billing_key,
+    ensure_test_credentials,
+    toss_basic_auth,
+)
+from .plans import ensure_user_plan
+
+
+SEOUL = ZoneInfo("Asia/Seoul")
+TOSS_API = "https://api.tosspayments.com"
+
+
+def as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def add_calendar_month(value: datetime) -> datetime:
+    """Add one calendar month in Korea time, clamping at the month's last day."""
+    local = as_utc(value).astimezone(SEOUL)
+    month_index = local.year * 12 + local.month
+    target_index = month_index
+    year, month_zero = divmod(target_index, 12)
+    month = month_zero + 1
+    day = min(local.day, calendar.monthrange(year, month)[1])
+    return local.replace(year=year, month=month, day=day).astimezone(timezone.utc)
+
+
+def _payment_matches(payload: object, order_id: str) -> bool:
+    return bool(
+        isinstance(payload, dict)
+        and payload.get("status") == "DONE"
+        and payload.get("orderId") == order_id
+        and payload.get("totalAmount") == PRO_MONTHLY_PRICE
+        and isinstance(payload.get("paymentKey"), str)
+        and payload.get("paymentKey")
+    )
+
+
+def build_recurring_router(settings, session_factory) -> APIRouter:
+    router = APIRouter()
+
+    def get_db():
+        db = session_factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def signed_in_user(request: Request, db: Session) -> User:
+        user_id = request.session.get("user_id")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+        user = db.get(User, str(user_id))
+        if user is None:
+            request.session.clear()
+            raise HTTPException(status_code=401, detail="세션이 만료되었습니다.")
+        return user
+
+    def require_csrf(request: Request) -> None:
+        expected = request.session.get("csrf_token", "")
+        supplied = request.headers.get("x-csrf-token", "")
+        if not expected or not supplied or not secrets.compare_digest(expected, supplied):
+            raise HTTPException(status_code=403, detail="요청 검증에 실패했습니다. 페이지를 새로고침해 주세요.")
+
+    def require_billing_ready() -> None:
+        try:
+            ensure_test_credentials(settings.toss_client_key, settings.toss_secret_key, settings.toss_mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if not settings.toss_billing_ready:
+            raise HTTPException(
+                status_code=503,
+                detail="자동결제 테스트 설정이 완료되지 않았습니다. 테스트 키, 암호화 키, 예약 작업 비밀값과 별도 빌링 계약 확인이 필요합니다.",
+            )
+
+    def auth_headers() -> dict[str, str]:
+        return {
+            "Authorization": toss_basic_auth(settings.toss_secret_key),
+            "Content-Type": "application/json",
+        }
+
+    async def find_payment_by_order(client: httpx.AsyncClient, order_id: str) -> dict | None:
+        try:
+            response = await client.get(
+                f"{TOSS_API}/v1/payments/orders/{quote(order_id, safe='')}",
+                headers=auth_headers(),
+            )
+            if response.is_success:
+                payload = response.json()
+                return payload if isinstance(payload, dict) else None
+        except (httpx.HTTPError, ValueError):
+            return None
+        return None
+
+    async def charge_billing_key(
+        client: httpx.AsyncClient,
+        billing_key: str,
+        customer_key: str,
+        order_id: str,
+    ) -> tuple[dict | None, str]:
+        # Query first: the same stable orderId makes recovery safe after a worker restart.
+        existing = await find_payment_by_order(client, order_id)
+        if existing is not None:
+            return existing, "found"
+        try:
+            response = await client.post(
+                f"{TOSS_API}/v1/billing/{quote(billing_key, safe='')}",
+                json={
+                    "customerKey": customer_key,
+                    "amount": PRO_MONTHLY_PRICE,
+                    "orderId": order_id,
+                    "orderName": PRO_MONTHLY_ORDER_NAME,
+                },
+                headers=auth_headers(),
+                timeout=70.0,
+            )
+            if response.is_success:
+                payload = response.json()
+                return (payload if isinstance(payload, dict) else None), "response"
+        except (httpx.HTTPError, ValueError):
+            pass
+
+        # A timeout or ambiguous provider response must never create a new order.
+        recovered = await find_payment_by_order(client, order_id)
+        if recovered is not None:
+            return recovered, "recovered"
+        return None, "unknown"
+
+    def activate_subscription(
+        db: Session,
+        subscription: PaymentSubscription,
+        payment: PaymentRecord,
+        provider_payment: dict,
+    ) -> None:
+        now = utcnow()
+        start = now
+        end = add_calendar_month(start)
+        plan = ensure_user_plan(db, subscription.user_id)
+
+        payment.payment_key = provider_payment["paymentKey"]
+        payment.status = "approved"
+        payment.provider_status = str(provider_payment.get("status", "DONE"))[:30]
+        payment.approved_at = now
+        payment.period_start = start
+        payment.period_end = end
+
+        plan.plan = "pro"
+        plan.billing_interval = "monthly"
+        plan.subscription_status = "active"
+        plan.current_period_start = start
+        plan.current_period_end = end
+        plan.updated_at = now
+
+        subscription.status = "active"
+        subscription.next_billing_at = end
+        subscription.renewal_order_id = None
+        subscription.renewal_started_at = None
+        subscription.updated_at = now
+
+    @router.post("/api/billing/subscription/auth")
+    def start_billing_auth(
+        request: Request,
+        db: Session = Depends(get_db),
+        _: None = Depends(require_csrf),
+    ):
+        user = signed_in_user(request, db)
+        require_billing_ready()
+
+        subscription = db.get(PaymentSubscription, user.discord_id)
+        if subscription and subscription.status in {"active", "processing", "pending_first_charge"}:
+            raise HTTPException(status_code=409, detail="이미 자동결제 등록이 진행 중이거나 활성화되어 있습니다.")
+
+        customer_key = "ss_" + secrets.token_urlsafe(32)
+        if subscription is None:
+            subscription = PaymentSubscription(
+                user_id=user.discord_id,
+                customer_key=customer_key,
+                billing_key_encrypted=None,
+                status="pending_auth",
+            )
+            db.add(subscription)
+        else:
+            subscription.customer_key = customer_key
+            subscription.billing_key_encrypted = None
+            subscription.status = "pending_auth"
+            subscription.next_billing_at = None
+            subscription.cancel_at_period_end = False
+            subscription.renewal_order_id = None
+            subscription.renewal_started_at = None
+            subscription.updated_at = utcnow()
+        db.commit()
+
+        base_url = settings.public_base_url.rstrip("/")
+        return {
+            "clientKey": settings.toss_client_key,
+            "customerKey": customer_key,
+            "successUrl": base_url + "/billing/recurring/success",
+            "failUrl": base_url + "/billing/recurring/fail",
+        }
+
+    @router.get("/billing/recurring/success")
+    async def finish_billing_auth(
+        request: Request,
+        authKey: str = "",
+        customerKey: str = "",
+        db: Session = Depends(get_db),
+    ):
+        user_id = request.session.get("user_id")
+        if not user_id:
+            return RedirectResponse("/auth/login", status_code=303)
+        try:
+            require_billing_ready()
+        except HTTPException:
+            return RedirectResponse("/billing?recurring=unavailable", status_code=303)
+
+        if not authKey or len(authKey) > 300 or not customerKey or len(customerKey) > 255:
+            return RedirectResponse("/billing?recurring=invalid", status_code=303)
+
+        subscription = db.get(PaymentSubscription, str(user_id))
+        if subscription is None or not secrets.compare_digest(subscription.customer_key, customerKey):
+            return RedirectResponse("/billing?recurring=invalid", status_code=303)
+
+        if subscription.status == "active":
+            return RedirectResponse("/billing?recurring=active", status_code=303)
+
+        if subscription.status == "pending_auth":
+            try:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    response = await client.post(
+                        f"{TOSS_API}/v1/billing/authorizations/issue",
+                        json={"authKey": authKey, "customerKey": customerKey},
+                        headers=auth_headers(),
+                    )
+                if not response.is_success:
+                    subscription.status = "payment_failed"
+                    subscription.updated_at = utcnow()
+                    db.commit()
+                    return RedirectResponse("/billing?recurring=provider-rejected", status_code=303)
+                billing_data = response.json()
+                billing_key = billing_data.get("billingKey") if isinstance(billing_data, dict) else None
+                if not isinstance(billing_key, str) or not billing_key:
+                    subscription.status = "payment_failed"
+                    db.commit()
+                    return RedirectResponse("/billing?recurring=invalid", status_code=303)
+
+                subscription.billing_key_encrypted = encrypt_billing_key(
+                    billing_key, settings.billing_encryption_key
+                )
+                subscription.status = "pending_first_charge"
+                subscription.renewal_order_id = create_order_id()
+                subscription.renewal_started_at = utcnow()
+                subscription.updated_at = utcnow()
+                db.add(PaymentRecord(
+                    id=str(uuid.uuid4()),
+                    user_id=str(user_id),
+                    order_id=subscription.renewal_order_id,
+                    payment_type="recurring_initial",
+                    amount=PRO_MONTHLY_PRICE,
+                    order_name=PRO_MONTHLY_ORDER_NAME,
+                    status="processing",
+                ))
+                db.commit()
+            except (httpx.HTTPError, ValueError):
+                db.rollback()
+                return RedirectResponse("/billing?recurring=provider-error", status_code=303)
+
+        if subscription.status != "pending_first_charge" or not subscription.renewal_order_id:
+            return RedirectResponse("/billing?recurring=invalid", status_code=303)
+
+        payment = db.scalar(
+            select(PaymentRecord).where(PaymentRecord.order_id == subscription.renewal_order_id)
+        )
+        if payment is None or not subscription.billing_key_encrypted:
+            return RedirectResponse("/billing?recurring=invalid", status_code=303)
+
+        try:
+            billing_key = decrypt_billing_key(
+                subscription.billing_key_encrypted, settings.billing_encryption_key
+            )
+            async with httpx.AsyncClient(timeout=70.0) as client:
+                provider_payment, outcome = await charge_billing_key(
+                    client, billing_key, subscription.customer_key, payment.order_id
+                )
+        except (ValueError, httpx.HTTPError):
+            return RedirectResponse("/billing?recurring=pending", status_code=303)
+
+        if not _payment_matches(provider_payment, payment.order_id):
+            if outcome != "unknown":
+                payment.status = "failed"
+                payment.provider_status = "FAILED"
+                subscription.status = "payment_failed"
+                subscription.renewal_order_id = None
+                subscription.renewal_started_at = None
+                subscription.updated_at = utcnow()
+                db.commit()
+                return RedirectResponse("/billing?recurring=charge-failed", status_code=303)
+            db.commit()
+            return RedirectResponse("/billing?recurring=pending", status_code=303)
+
+        activate_subscription(db, subscription, payment, provider_payment)
+        db.commit()
+        return RedirectResponse("/billing?recurring=active", status_code=303)
+
+    @router.get("/billing/recurring/fail")
+    def billing_auth_failed(request: Request):
+        if not request.session.get("user_id"):
+            return RedirectResponse("/auth/login", status_code=303)
+        return RedirectResponse("/billing?recurring=cancelled", status_code=303)
+
+    @router.post("/api/billing/subscription/cancel")
+    async def cancel_subscription(
+        request: Request,
+        db: Session = Depends(get_db),
+        _: None = Depends(require_csrf),
+    ):
+        user = signed_in_user(request, db)
+        require_billing_ready()
+        subscription = db.scalar(
+            select(PaymentSubscription)
+            .where(PaymentSubscription.user_id == user.discord_id)
+            .with_for_update()
+        )
+        if subscription is None or subscription.status not in {"active", "pending_auth", "payment_failed", "past_due"}:
+            raise HTTPException(status_code=404, detail="해지할 자동결제 구독을 찾을 수 없습니다.")
+        if subscription.status == "active" and subscription.billing_key_encrypted:
+            billing_key = decrypt_billing_key(
+                subscription.billing_key_encrypted, settings.billing_encryption_key
+            )
+            try:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    response = await client.delete(
+                        f"{TOSS_API}/v1/billing/{quote(billing_key, safe='')}",
+                        headers=auth_headers(),
+                    )
+                if not response.is_success:
+                    raise HTTPException(status_code=502, detail="결제수단 해지 요청을 완료하지 못했습니다.")
+            except httpx.HTTPError as exc:
+                db.rollback()
+                raise HTTPException(status_code=502, detail="결제수단 해지 상태를 확인하지 못했습니다.") from exc
+
+        subscription.status = "canceled"
+        subscription.cancel_at_period_end = True
+        subscription.billing_key_encrypted = None
+        subscription.next_billing_at = None
+        subscription.renewal_order_id = None
+        subscription.renewal_started_at = None
+        subscription.updated_at = utcnow()
+        db.commit()
+        return {"success": True, "status": "canceled"}
+
+    @router.post("/internal/billing/renew-due")
+    async def renew_due_subscriptions(request: Request, db: Session = Depends(get_db)):
+        if not settings.toss_billing_ready:
+            raise HTTPException(status_code=503, detail="자동결제 예약 작업 설정이 완료되지 않았습니다.")
+        supplied = request.headers.get("authorization", "")
+        expected = "Bearer " + settings.billing_cron_secret
+        if not supplied or not secrets.compare_digest(expected, supplied):
+            raise HTTPException(status_code=401, detail="작업 인증에 실패했습니다.")
+
+        now = utcnow()
+        due = db.scalars(
+            select(PaymentSubscription)
+            .where(
+                or_(
+                    (
+                        (PaymentSubscription.status == "active")
+                        & (PaymentSubscription.cancel_at_period_end.is_(False))
+                        & (PaymentSubscription.next_billing_at <= now)
+                    ),
+                    PaymentSubscription.status == "processing",
+                )
+            )
+            .order_by(PaymentSubscription.next_billing_at.asc())
+            .limit(20)
+            .with_for_update(skip_locked=True)
+        ).all()
+
+        processed = 0
+        failed = 0
+        pending = 0
+        for subscription in due:
+            if subscription.status == "active":
+                if not subscription.billing_key_encrypted:
+                    subscription.status = "past_due"
+                    failed += 1
+                    continue
+                order_id = create_order_id()
+                payment = PaymentRecord(
+                    id=str(uuid.uuid4()),
+                    user_id=subscription.user_id,
+                    order_id=order_id,
+                    payment_type="recurring_renewal",
+                    amount=PRO_MONTHLY_PRICE,
+                    order_name=PRO_MONTHLY_ORDER_NAME,
+                    status="processing",
+                )
+                db.add(payment)
+                subscription.status = "processing"
+                subscription.renewal_order_id = order_id
+                subscription.renewal_started_at = now
+                subscription.updated_at = now
+                db.commit()
+            else:
+                order_id = subscription.renewal_order_id or ""
+                payment = db.scalar(
+                    select(PaymentRecord).where(
+                        PaymentRecord.order_id == order_id,
+                        PaymentRecord.user_id == subscription.user_id,
+                    )
+                )
+                if not order_id or payment is None:
+                    subscription.status = "past_due"
+                    subscription.renewal_order_id = None
+                    subscription.renewal_started_at = None
+                    subscription.updated_at = utcnow()
+                    db.commit()
+                    failed += 1
+                    continue
+
+            if not subscription.billing_key_encrypted:
+                subscription.status = "past_due"
+                payment.status = "failed"
+                db.commit()
+                failed += 1
+                continue
+
+            try:
+                billing_key = decrypt_billing_key(
+                    subscription.billing_key_encrypted, settings.billing_encryption_key
+                )
+                async with httpx.AsyncClient(timeout=70.0) as client:
+                    provider_payment, outcome = await charge_billing_key(
+                        client, billing_key, subscription.customer_key, order_id
+                    )
+            except (ValueError, httpx.HTTPError):
+                pending += 1
+                continue
+
+            if _payment_matches(provider_payment, order_id):
+                activate_subscription(db, subscription, payment, provider_payment)
+                db.commit()
+                processed += 1
+            elif outcome == "unknown":
+                # Keep the same order ID and status for a safe next reconciliation attempt.
+                pending += 1
+            else:
+                payment.status = "failed"
+                payment.provider_status = "FAILED"
+                subscription.status = "past_due"
+                subscription.renewal_order_id = None
+                subscription.renewal_started_at = None
+                subscription.updated_at = utcnow()
+                db.commit()
+                failed += 1
+
+        return {"processed": processed, "failed": failed, "pending_reconciliation": pending}
+
+    return router
