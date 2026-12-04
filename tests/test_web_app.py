@@ -121,6 +121,32 @@ class WebApplicationTests(unittest.TestCase):
         )
         self.assertTrue(candidate.oauth_ready)
 
+    def test_logout_accepts_csrf_token_from_html_form(self):
+        user_id = "100000000000000099"
+        csrf = "logout-test-csrf-token"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(discord_id=user_id, username="logout-test", global_name="Logout Test"))
+                db.commit()
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id, "csrf_token": csrf}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            response = client.post("/auth/logout", data={"csrf": csrf}, follow_redirects=False)
+            me = client.get("/api/me")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/")
+        self.assertEqual(me.status_code, 401)
+
+    def test_logout_rejects_invalid_csrf_token(self):
+        with TestClient(app) as client:
+            page = client.get("/auth/login")
+            csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+            response = client.post("/auth/logout", data={"csrf": "invalid"}, follow_redirects=False)
+        self.assertEqual(response.status_code, 403)
+
     def test_login_post_requires_csrf_and_consent(self):
         with TestClient(app) as client:
             page = client.get("/auth/login")
