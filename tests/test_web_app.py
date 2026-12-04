@@ -86,6 +86,25 @@ class WebApplicationTests(unittest.TestCase):
         self.assertIn('id="server-count"', dashboard.text)
 
 
+    def test_logout_requires_csrf_token(self):
+        with TestClient(app) as client:
+            client.get("/")
+            response = client.post("/auth/logout", data={"csrf": ""}, follow_redirects=False)
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("요청 검증", response.text)
+
+    def test_logout_accepts_csrf_token_from_html_form(self):
+        with TestClient(app) as client:
+            page = client.get("/")
+            csrf = re.search(r'<meta name="csrf-token" content="([^"]+)"', page.text).group(1)
+            response = client.post(
+                "/auth/logout",
+                data={"csrf": csrf},
+                follow_redirects=False,
+            )
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/")
+
     def test_login_route_shows_interstitial_before_discord_oauth(self):
         with TestClient(app) as client:
             response = client.get("/auth/login", follow_redirects=False)
