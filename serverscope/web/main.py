@@ -478,6 +478,11 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
     user.avatar = profile.get("avatar")
     user.updated_at = utcnow()
 
+    # Persist the parent user row before inserting GuildAccess rows that
+    # reference it. Without this flush, SQLAlchemy may emit the child INSERTs
+    # first because these models do not define an ORM relationship.
+    db.flush()
+
     db.execute(delete(GuildAccess).where(GuildAccess.user_id == user_id))
     for guild in guilds:
         permissions = int(guild.get("permissions", "0"))
