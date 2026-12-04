@@ -74,6 +74,9 @@
             {% elif recurring_status in ["processing", "pending_first_charge", "pending_auth"] %}
               <div class="billing-callout">카드 등록 또는 첫 결제 확인이 진행 중입니다. 중복 요청을 막기 위해 새 등록 요청은 잠시 제한됩니다. 잠시 후 새로고침해 상태를 확인해 주세요.</div>
               <button class="billing-action" type="button" disabled>처리 중</button>
+            {% elif recurring_status in ["payment_failed", "past_due"] %}
+              <div class="billing-callout">자동결제 등록 또는 갱신에 문제가 발생했습니다. 다음 결제는 중단된 상태입니다. 기존 결제수단을 정리한 뒤 새 카드를 등록할 수 있습니다.</div>
+              <button class="billing-primary billing-danger" id="cancel-recurring" type="button">기존 자동결제 정보 해지</button>
             {% elif recurring_ready %}
               <div class="billing-callout">테스트 모드 전용입니다. 카드 등록 후 Pro 월간 이용권 ₩4,900이 매월 자동 결제되는 흐름을 검증합니다. 실제 청구는 발생하지 않습니다. 자동 갱신은 해지할 때까지 반복됩니다.</div>
               <label class="recurring-consent"><input id="recurring-consent" type="checkbox"><span>매월 ₩4,900 자동 결제 및 다음 결제일부터 해지 적용에 동의합니다.</span></label>
