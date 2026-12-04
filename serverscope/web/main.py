@@ -246,6 +246,15 @@ def public_home(request: Request, db: Session = Depends(get_db)):
     )
 
 
+@app.get("/about", response_class=HTMLResponse)
+def about_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="about.html",
+        context={"logged_in": bool(request.session.get("user_id"))},
+    )
+
+
 @app.get("/pricing", response_class=HTMLResponse)
 def pricing(request: Request):
     user_id = request.session.get("user_id")
