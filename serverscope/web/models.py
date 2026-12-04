@@ -85,11 +85,6 @@ class UserPlan(Base):
     subscription_status: Mapped[str] = mapped_column(String(20), default="inactive", nullable=False)
     current_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    payment_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    next_billing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    billing_customer_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    billing_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -143,3 +138,17 @@ class PaymentRecord(Base):
     period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PaymentSubscription(Base):
+    __tablename__ = "web_payment_subscriptions"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), default="tosspayments", nullable=False)
+    customer_key: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    billing_key_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+    next_billing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
