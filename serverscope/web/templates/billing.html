@@ -82,7 +82,7 @@
               <button class="billing-primary billing-danger" id="cancel-recurring" type="button">기존 자동결제 정보 해지</button>
             {% elif recurring_ready %}
               <div class="billing-callout">테스트 모드 전용입니다. 카드 등록 후 Pro 월간 이용권 ₩4,900이 매월 자동 결제되는 흐름을 검증합니다. 실제 청구는 발생하지 않습니다. 자동 갱신은 해지할 때까지 반복됩니다.</div>
-              <label class="recurring-consent"><input id="recurring-consent" type="checkbox"><span>매월 ₩4,900 자동 결제 및 다음 결제일부터 해지 적용에 동의합니다.</span></label>
+              <label class="recurring-consent"><input id="recurring-consent" type="checkbox"><span>카드 등록 직후 첫 이용료 ₩4,900 결제 및 이후 매월 자동 결제에 동의합니다. 해지하면 다음 결제부터 중단됩니다.</span></label>
               <button class="billing-primary" id="start-recurring" type="button">테스트 카드 등록 및 자동 갱신 시작</button>
             {% else %}
               <div class="billing-callout">자동결제는 별도 심사·계약과 보호자 확인이 필요한 기능입니다. 현재 운영 설정에서는 비활성화되어 있으며, 카드 등록이나 자동 청구가 실행되지 않습니다.</div>
