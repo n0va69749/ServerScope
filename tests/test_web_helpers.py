@@ -48,6 +48,12 @@ class WebHelperTests(unittest.TestCase):
         )
         self.assertFalse(settings.oauth_ready)
 
+    def test_payment_settings_default_to_sandbox_disabled(self):
+        settings = Settings("", "", "", "", "sqlite:///./test.db", False, "")
+        self.assertFalse(settings.toss_test_ready)
+        self.assertEqual(settings.toss_mode, "test")
+        self.assertEqual(settings.public_base_url, "https://serverscope.onrender.com")
+
 
 if __name__ == "__main__":
     unittest.main()
