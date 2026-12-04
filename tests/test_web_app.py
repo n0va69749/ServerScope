@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import re
+import httpx
 import tempfile
 import unittest
 from unittest.mock import PropertyMock, patch
@@ -433,6 +434,76 @@ class WebApplicationTests(unittest.TestCase):
         with TestClient(app) as client:
             response = client.post("/internal/billing/renew-due")
         self.assertEqual(response.status_code, 503)
+
+    def test_ambiguous_manual_payment_confirmation_stays_pending(self):
+        user_id = "100000000000000095"
+        order_id = "ss_test_ambiguous_order_123456"
+        payment_key = "test_payment_key_ambiguous"
+
+        class StubAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def post(self, *args, **kwargs):
+                raise httpx.ReadTimeout("simulated lost Toss response")
+
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="ambiguous-payment-test",
+                    global_name="Ambiguous Payment Test",
+                ))
+                db.add(PaymentRecord(
+                    id="ambiguous-payment-record-id",
+                    user_id=user_id,
+                    order_id=order_id,
+                    payment_key=payment_key,
+                    payment_type="one_time",
+                    amount=4900,
+                    order_name="ServerScope Pro 월간 이용권",
+                    status="pending",
+                    created_at=utcnow(),
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+
+            with (
+                patch("serverscope.web.payment_routes.ensure_test_credentials"),
+                patch("serverscope.web.payment_routes.toss_basic_auth", return_value="Basic test"),
+                patch("serverscope.web.payment_routes.httpx.AsyncClient", StubAsyncClient),
+            ):
+                response = client.post(
+                    "/api/payments/confirm",
+                    headers={"X-CSRF-Token": csrf},
+                    json={"paymentKey": payment_key, "orderId": order_id, "amount": 4900},
+                )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json()["status"], "pending_reconciliation")
+        with SessionLocal() as db:
+            payment = db.get(PaymentRecord, "ambiguous-payment-record-id")
+            self.assertEqual(payment.status, "confirming")
+            self.assertEqual(payment.payment_key, payment_key)
+            plan = db.get(UserPlan, user_id)
+            self.assertTrue(plan is None or plan.plan == "free")
 
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
