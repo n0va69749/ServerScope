@@ -51,7 +51,14 @@ class Settings:
 
     @property
     def billing_storage_ready(self) -> bool:
-        return bool(self.billing_encryption_key)
+        if not self.billing_encryption_key:
+            return False
+        try:
+            from cryptography.fernet import Fernet
+            Fernet(self.billing_encryption_key.encode("ascii"))
+            return True
+        except (ValueError, TypeError, UnicodeEncodeError):
+            return False
 
     @property
     def toss_billing_ready(self) -> bool:
