@@ -5,15 +5,31 @@ from collections import Counter
 from .models import AuditFinding, AuditReport, AuditSnapshot, ChannelSnapshot, OverwriteSnapshot, RoleSnapshot, Severity
 from .scoring import calculate_score
 
-SCORING_VERSION = "1.3"
-CHANNEL_MEMBER_HIGH_RISK_BY_KIND = {
+SCORING_VERSION = "1.4"
+CHANNEL_HIGH_RISK_BY_KIND = {
+    # These channel-scoped permissions are available across text, voice, and stage channels.
     "base": frozenset({
         "manage_channels", "manage_roles", "manage_webhooks",
         "manage_messages", "mention_everyone",
     }),
     "text": frozenset({"manage_threads", "pin_messages"}),
     "voice": frozenset({"mute_members", "deafen_members", "move_members"}),
+    # Discord documents DEAFEN_MEMBERS for voice channels, not stage channels.
+    "stage_voice": frozenset({"mute_members", "move_members"}),
 }
+
+
+def _channel_overwrite_permissions(channel_kind: str) -> frozenset[str]:
+    """Return only permissions Discord applies to this channel type's overwrites."""
+    kind = channel_kind.casefold()
+    permissions = set(CHANNEL_HIGH_RISK_BY_KIND["base"])
+    if kind in {"text", "news", "forum", "media", "category"}:
+        permissions.update(CHANNEL_HIGH_RISK_BY_KIND["text"])
+    if kind in {"voice", "category"}:
+        permissions.update(CHANNEL_HIGH_RISK_BY_KIND["voice"])
+    if kind in {"stage_voice", "category"}:
+        permissions.update(CHANNEL_HIGH_RISK_BY_KIND["stage_voice"])
+    return frozenset(permissions)
 HIGH_RISK_PERMISSIONS = frozenset({
     "administrator", "manage_guild", "manage_roles", "manage_channels",
     "ban_members", "kick_members", "moderate_members", "manage_webhooks",
@@ -149,7 +165,8 @@ class AuditEngine:
                         {"allowed_permissions": ["view_channel"], "target_role": role.name},
                     ))
 
-                elevated = sorted(allowed & HIGH_RISK_PERMISSIONS)
+                channel_permissions = _channel_overwrite_permissions(channel.kind)
+                elevated = sorted(allowed & channel_permissions)
                 if elevated:
                     findings.append(AuditFinding(
                         "CHANNEL-ELEVATED-OVERWRITE", "채널에 높은 권한이 부여됨",
@@ -157,7 +174,7 @@ class AuditEngine:
                         "이 역할에 채널 단위의 해당 권한이 필요한지 확인하고, 의도한 운영진에게만 접근 권한이 부여되는지 점검하세요.",
                         Severity.HIGH, "channel", channel.id, channel.name,
                         {"permissions": elevated, "target_role": role.name,
-                         "denied_permissions": sorted(denied & HIGH_RISK_PERMISSIONS)},
+                         "denied_permissions": sorted(denied & channel_permissions)},
                     ))
 
     def _check_member_channel_overwrite(
@@ -165,13 +182,7 @@ class AuditEngine:
     ) -> None:
         # Only flags that Discord documents as applicable to channel overwrites
         # are considered. Administrator and guild-wide permissions are excluded.
-        kind = channel.kind.casefold()
-        channel_permissions = set(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["base"])
-        if kind in {"text", "news", "forum", "media", "category"}:
-            channel_permissions.update(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["text"])
-        if kind in {"voice", "stage_voice", "category"}:
-            channel_permissions.update(CHANNEL_MEMBER_HIGH_RISK_BY_KIND["voice"])
-
+        channel_permissions = _channel_overwrite_permissions(channel.kind)
         elevated = sorted(overwrite.allow & channel_permissions)
         if not elevated:
             return

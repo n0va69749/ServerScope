@@ -14,7 +14,7 @@ class AuditEngineTests(unittest.TestCase):
         report = self.engine.run(snapshot)
         self.assertEqual(report.findings[0].severity, Severity.CRITICAL)
         self.assertEqual(report.score, 75)
-        self.assertEqual(report.scoring_version, "1.3")
+        self.assertEqual(report.scoring_version, "1.4")
 
     def test_finding_text_is_korean_and_permissions_are_translated(self):
         snapshot = AuditSnapshot(guild_id=1, guild_name="Test", roles=(
@@ -107,6 +107,84 @@ class AuditEngineTests(unittest.TestCase):
         finding = next(item for item in report.findings if item.rule_id == "CHANNEL-ELEVATED-OVERWRITE")
         self.assertEqual(finding.severity, Severity.HIGH)
         self.assertEqual(finding.evidence["permissions"], ["manage_messages"])
+
+
+    def test_guild_wide_permissions_in_role_channel_overwrite_are_not_reported(self):
+        staff = RoleSnapshot(2, "Staff", 2)
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(
+                2, "role",
+                frozenset({
+                    "administrator", "manage_guild", "ban_members",
+                    "kick_members", "moderate_members", "view_audit_log",
+                }),
+            ),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
+        ))
+        self.assertNotIn(
+            "CHANNEL-ELEVATED-OVERWRITE",
+            {item.rule_id for item in report.findings},
+        )
+
+    def test_role_channel_overwrite_permissions_follow_text_channel_type(self):
+        staff = RoleSnapshot(2, "Staff", 2)
+        channel = ChannelSnapshot(20, "staff-room", "text", overwrites=(
+            OverwriteSnapshot(
+                2, "role",
+                frozenset({
+                    "manage_messages", "manage_threads", "pin_messages",
+                    "mute_members", "deafen_members", "move_members",
+                    "ban_members", "manage_guild",
+                }),
+            ),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
+        ))
+        finding = next(
+            item for item in report.findings
+            if item.rule_id == "CHANNEL-ELEVATED-OVERWRITE"
+        )
+        self.assertEqual(
+            finding.evidence["permissions"],
+            ["manage_messages", "manage_threads", "pin_messages"],
+        )
+
+    def test_stage_voice_overwrite_does_not_report_deafen_members(self):
+        staff = RoleSnapshot(2, "Stage Staff", 2)
+        channel = ChannelSnapshot(20, "stage", "stage_voice", overwrites=(
+            OverwriteSnapshot(
+                2, "role",
+                frozenset({"mute_members", "deafen_members", "move_members"}),
+            ),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
+        ))
+        finding = next(
+            item for item in report.findings
+            if item.rule_id == "CHANNEL-ELEVATED-OVERWRITE"
+        )
+        self.assertEqual(
+            finding.evidence["permissions"],
+            ["move_members", "mute_members"],
+        )
+
+    def test_voice_overwrite_can_report_deafen_members(self):
+        staff = RoleSnapshot(2, "Voice Staff", 2)
+        channel = ChannelSnapshot(20, "voice", "voice", overwrites=(
+            OverwriteSnapshot(2, "role", frozenset({"deafen_members"})),
+        ))
+        report = self.engine.run(AuditSnapshot(
+            guild_id=1, guild_name="Test", roles=(staff,), channels=(channel,),
+        ))
+        finding = next(
+            item for item in report.findings
+            if item.rule_id == "CHANNEL-ELEVATED-OVERWRITE"
+        )
+        self.assertEqual(finding.evidence["permissions"], ["deafen_members"])
 
     def test_denied_channel_permission_is_not_reported_as_granted(self):
         staff = RoleSnapshot(2, "Staff", 2)
