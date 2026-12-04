@@ -18,6 +18,8 @@ class Settings:
     toss_mode: str = "test"
     billing_encryption_key: str = ""
     public_base_url: str = "https://serverscope.onrender.com"
+    toss_billing_enabled: bool = False
+    billing_cron_secret: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -34,6 +36,8 @@ class Settings:
             toss_mode=os.getenv("TOSS_PAYMENTS_MODE", "test").strip().lower(),
             billing_encryption_key=os.getenv("BILLING_ENCRYPTION_KEY", ""),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "https://serverscope.onrender.com").rstrip("/"),
+            toss_billing_enabled=os.getenv("TOSS_BILLING_ENABLED", "false").strip().lower() in {"1", "true", "yes"},
+            billing_cron_secret=os.getenv("BILLING_CRON_SECRET", ""),
         )
 
     @property
@@ -48,6 +52,15 @@ class Settings:
     @property
     def billing_storage_ready(self) -> bool:
         return bool(self.billing_encryption_key)
+
+    @property
+    def toss_billing_ready(self) -> bool:
+        return bool(
+            self.toss_test_ready
+            and self.toss_billing_enabled
+            and self.billing_storage_ready
+            and len(self.billing_cron_secret) >= 32
+        )
 
     @property
     def oauth_ready(self) -> bool:
