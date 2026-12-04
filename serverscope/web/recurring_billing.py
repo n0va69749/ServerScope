@@ -398,7 +398,11 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
         _: None = Depends(require_csrf),
     ):
         user = signed_in_user(request, db)
-        require_billing_ready()
+        # Cancellation must remain available even if new recurring enrollment is disabled.
+        try:
+            ensure_test_credentials(settings.toss_client_key, settings.toss_secret_key, settings.toss_mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         subscription = db.scalar(
             select(PaymentSubscription)
             .where(PaymentSubscription.user_id == user.discord_id)
