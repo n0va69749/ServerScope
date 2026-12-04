@@ -13,11 +13,11 @@ class Settings:
     database_url: str
     cookie_secure: bool
     bot_api_secret: str
-    toss_client_key: str
-    toss_secret_key: str
-    toss_mode: str
-    billing_encryption_key: str
-    public_base_url: str
+    toss_client_key: str = ""
+    toss_secret_key: str = ""
+    toss_mode: str = "test"
+    billing_encryption_key: str = ""
+    public_base_url: str = "https://serverscope.onrender.com"
 
     @classmethod
     def from_env(cls) -> "Settings":
