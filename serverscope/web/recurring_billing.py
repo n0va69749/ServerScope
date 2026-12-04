@@ -53,6 +53,8 @@ def _payment_matches(payload: object, order_id: str) -> bool:
         and payload.get("status") == "DONE"
         and payload.get("orderId") == order_id
         and payload.get("totalAmount") == PRO_MONTHLY_PRICE
+        and payload.get("type") == "BILLING"
+        and isinstance(payload.get("card"), dict)
         and isinstance(payload.get("paymentKey"), str)
         and payload.get("paymentKey")
     )
@@ -286,10 +288,17 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
 
         if subscription.status == "active":
             return RedirectResponse("/billing?recurring=active", status_code=303)
-        if subscription.status == "processing":
+        if subscription.status in {"processing", "issuing_key"}:
             return RedirectResponse("/billing?recurring=pending", status_code=303)
 
         if subscription.status == "pending_auth":
+            # Claim the one-time authKey before contacting Toss. If the response
+            # is ambiguous, do not replay the authKey or issue a second key.
+            subscription.status = "issuing_key"
+            subscription.renewal_started_at = utcnow()
+            subscription.updated_at = utcnow()
+            db.commit()
+
             try:
                 async with httpx.AsyncClient(timeout=20.0) as client:
                     response = await client.post(
@@ -299,14 +308,22 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                     )
                 if not response.is_success:
                     subscription.status = "payment_failed"
+                    subscription.renewal_started_at = None
                     subscription.updated_at = utcnow()
                     db.commit()
                     return RedirectResponse("/billing?recurring=provider-rejected", status_code=303)
 
                 billing_data = response.json()
                 billing_key = billing_data.get("billingKey") if isinstance(billing_data, dict) else None
-                if not isinstance(billing_key, str) or not billing_key:
+                issued_customer_key = billing_data.get("customerKey") if isinstance(billing_data, dict) else None
+                if (
+                    not isinstance(billing_key, str)
+                    or not billing_key
+                    or not isinstance(issued_customer_key, str)
+                    or not secrets.compare_digest(issued_customer_key, customerKey)
+                ):
                     subscription.status = "payment_failed"
+                    subscription.renewal_started_at = None
                     subscription.updated_at = utcnow()
                     db.commit()
                     return RedirectResponse("/billing?recurring=invalid", status_code=303)
@@ -331,8 +348,10 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                 db.commit()
 
             except (httpx.HTTPError, ValueError):
-                db.rollback()
-                return RedirectResponse("/billing?recurring=provider-error", status_code=303)
+                # The provider may have issued a key before the connection failed.
+                # Keep issuing_key so this one-time authKey cannot be replayed.
+                db.commit()
+                return RedirectResponse("/billing?recurring=pending", status_code=303)
 
         if subscription.status != "processing" or not subscription.renewal_order_id:
             return RedirectResponse("/billing?recurring=invalid", status_code=303)
