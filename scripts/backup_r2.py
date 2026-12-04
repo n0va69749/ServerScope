@@ -180,10 +180,18 @@ def main() -> None:
     # Delete in small batches. R2's DeleteObjects endpoint accepts up to 1000 keys.
     for offset in range(0, len(expired), 1000):
         batch = expired[offset:offset + 1000]
-        client.delete_objects(
+        response = client.delete_objects(
             Bucket=bucket,
-            Delete={"Objects": [{"Key": key} for key in batch], "Quiet": True},
+            Delete={"Objects": [{"Key": key} for key in batch], "Quiet": False},
         )
+        errors = response.get("Errors", [])
+        if errors:
+            # Do not report a successful retention cleanup when R2 rejected deletions.
+            failed_keys = [item.get("Key", "<unknown>") for item in errors]
+            raise RuntimeError(
+                "R2 retention cleanup failed for "
+                f"{len(errors)} object(s): {', '.join(failed_keys[:10])}"
+            )
     LOG.info("Retention cleanup complete; deleted %d expired backup(s)", len(expired))
 
 
