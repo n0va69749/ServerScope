@@ -10,7 +10,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css?v=20261204-auth-motion">
-  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-redesign-1">
 </head>
 <body class="auth-console-page">
   <main class="auth-console">
@@ -74,7 +73,6 @@
             <p class="auth-setup-note">운영 환경의 Discord OAuth 설정이 완료되면 로그인을 사용할 수 있습니다.</p>
             {% endif %}
 
-            <div class="auth-divider"><span>계속하기 전에</span></div>
             <label class="auth-consent" for="login-consent">
               <input id="login-consent" name="consent" value="accepted" type="checkbox" required>
               <span class="auth-checkbox-ui" aria-hidden="true"></span>
@@ -83,6 +81,20 @@
                 <small><a href="/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</a> · <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></small>
               </span>
             </label>
+
+            <div class="auth-divider"><span>계속하기 전에</span></div>
+            {% if oauth_ready %}
+            <button class="auth-discord-button" type="submit">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 5.3a18.1 18.1 0 0 0-4.5-1.4l-.6 1.2a16.7 16.7 0 0 0-5.1 0l-.6-1.2a18 18 0 0 0-4.5 1.4C1.6 9.5.8 13.6 1.2 17.7a18.2 18.2 0 0 0 5.5 2.8l1.2-1.9-1.9-.9.5-.4c3.7 1.7 7.7 1.7 11.3 0l.5.4-1.9.9 1.2 1.9a18.2 18.2 0 0 0 5.5-2.8c.5-4.8-.8-8.8-3.4-12.4ZM8.8 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+              <span>Discord 계정으로 인증</span>
+              <span class="auth-button-arrow" aria-hidden="true">→</span>
+            </button>
+            {% else %}
+            <button class="auth-discord-button" type="button" disabled>
+              <span>Discord 로그인 설정 대기 중</span>
+            </button>
+            <p class="auth-setup-note">운영 환경의 Discord OAuth 설정이 완료되면 로그인을 사용할 수 있습니다.</p>
+            {% endif %}
           </form>
 
           <div class="auth-security">
