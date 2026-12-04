@@ -10,8 +10,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from urllib.parse import quote
 
-from .models import PaymentRecord, User, UserPlan, utcnow
+from .models import PaymentRecord, User, utcnow
 from .payments import (
     PRO_MONTHLY_DAYS,
     PRO_MONTHLY_ORDER_NAME,
@@ -65,7 +66,8 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
     def apply_manual_pro(db: Session, user_id: str, payment: PaymentRecord, provider_payment: dict) -> None:
         now = utcnow()
         plan = ensure_user_plan(db, user_id)
-        start = now
+        paid_period_start = now
+        active_period_start = now
         if (
             plan.plan == "pro"
             and plan.subscription_status == "active"
@@ -73,19 +75,24 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
         ):
             existing_end = _as_utc(plan.current_period_end)
             if existing_end > now:
-                start = existing_end
-        end = start + timedelta(days=PRO_MONTHLY_DAYS)
+                paid_period_start = existing_end
+                active_period_start = (
+                    _as_utc(plan.current_period_start)
+                    if plan.current_period_start is not None else now
+                )
+        end = paid_period_start + timedelta(days=PRO_MONTHLY_DAYS)
 
         payment.status = "approved"
         payment.provider_status = str(provider_payment.get("status", "DONE"))[:30]
         payment.approved_at = now
-        payment.period_start = start
+        payment.period_start = paid_period_start
         payment.period_end = end
 
         plan.plan = "pro"
         plan.billing_interval = "monthly"
         plan.subscription_status = "active"
-        plan.current_period_start = start
+        # Keep the active period's original start when a pass extends its end.
+        plan.current_period_start = active_period_start
         plan.current_period_end = end
         plan.updated_at = now
 
@@ -111,7 +118,7 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
         db.add(record)
         db.commit()
 
-        base_url = str(request.base_url).rstrip("/")
+        base_url = settings.public_base_url.rstrip("/")
         return {
             "clientKey": settings.toss_client_key,
             "customerKey": "ss_" + secrets.token_urlsafe(24),
@@ -166,6 +173,11 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
             raise HTTPException(status_code=404, detail="유효한 주문을 찾을 수 없습니다.")
         if payment.amount != amount or payment.amount != PRO_MONTHLY_PRICE:
             raise HTTPException(status_code=400, detail="주문 금액이 일치하지 않습니다.")
+        if (utcnow() - _as_utc(payment.created_at)).total_seconds() > 30 * 60:
+            if payment.status == "pending":
+                payment.status = "expired"
+                db.commit()
+            raise HTTPException(status_code=410, detail="주문 유효 시간이 지났습니다. 새 주문을 만들어 주세요.")
         if payment.status == "approved":
             if payment.payment_key != payment_key:
                 raise HTTPException(status_code=409, detail="이미 다른 결제 정보로 처리된 주문입니다.")
@@ -186,14 +198,18 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
                 response = await client.post(
                     "https://api.tosspayments.com/v1/payments/confirm",
                     json={"paymentKey": payment_key, "orderId": order_id, "amount": payment.amount},
-                    headers={"Authorization": auth_header, "Content-Type": "application/json"},
+                    headers={
+                        "Authorization": auth_header,
+                        "Content-Type": "application/json",
+                        "Idempotency-Key": payment.id,
+                    },
                 )
                 if response.is_success:
                     provider_payment = response.json()
                 else:
                     # A failed confirm response can be ambiguous; query the payment before deciding.
                     query = await client.get(
-                        "https://api.tosspayments.com/v1/payments/" + payment_key,
+                        "https://api.tosspayments.com/v1/payments/" + quote(payment_key, safe=""),
                         headers={"Authorization": auth_header},
                     )
                     if query.is_success:
