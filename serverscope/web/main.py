@@ -247,11 +247,17 @@ def public_home(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/about", response_class=HTMLResponse)
-def about_page(request: Request):
+def about_page(request: Request, db: Session = Depends(get_db)):
+    user = None
+    user_id = request.session.get("user_id")
+    if user_id:
+        user = db.get(User, str(user_id))
+        if user is None:
+            request.session.clear()
     return templates.TemplateResponse(
         request=request,
         name="about.html",
-        context={"logged_in": bool(request.session.get("user_id"))},
+        context={"user": user, "csrf": csrf_token(request)},
     )
 
 
