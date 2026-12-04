@@ -169,7 +169,7 @@ class AuditEngineTests(unittest.TestCase):
         )
         self.assertEqual(
             finding.evidence["permissions"],
-            ["mute_members", "move_members"],
+            ["move_members", "mute_members"],
         )
 
     def test_voice_overwrite_can_report_deafen_members(self):
