@@ -17,6 +17,7 @@ class Settings:
     toss_secret_key: str
     toss_mode: str
     billing_encryption_key: str
+    public_base_url: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -32,6 +33,7 @@ class Settings:
             toss_secret_key=os.getenv("TOSS_PAYMENTS_SECRET_KEY", ""),
             toss_mode=os.getenv("TOSS_PAYMENTS_MODE", "test").strip().lower(),
             billing_encryption_key=os.getenv("BILLING_ENCRYPTION_KEY", ""),
+            public_base_url=os.getenv("PUBLIC_BASE_URL", "https://serverscope.onrender.com").rstrip("/"),
         )
 
     @property
