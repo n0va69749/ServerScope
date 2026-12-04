@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf }}">
-  <meta name="theme-color" content="#111116">
-  <title>ServerScope — 디스코드 서버 진단</title>
+  <meta name="theme-color" content="#f5f6fb">
+  <meta name="description" content="Discord 서버의 권한과 주요 설정을 점검하는 ServerScope 대시보드입니다.">
+  <title>ServerScope — 서버 관리 워크스페이스</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+  <link rel="stylesheet" href="/static/css/redesign.css?v=20261204-redesign-1">
 </head>
 <body>
   <div class="app-shell" id="top">
@@ -18,22 +20,22 @@
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>server<span class="brand-light">scope</span></span>
       </a>
-      <div class="workspace-label">작업 공간</div>
+      <div class="workspace-label">WORKSPACE</div>
       <nav class="side-nav" aria-label="주 메뉴">
-        <a class="nav-link active" href="/" aria-current="page"><span class="nav-icon">▦</span> 개요</a>
-        <a class="nav-link" href="#servers"><span class="nav-icon">◫</span> 서버 목록</a>
-        <a class="nav-link" href="#history"><span class="nav-icon">↗</span> 검사 기록</a>
-        <a class="nav-link" href="/pricing"><span class="nav-icon">₩</span> 요금제</a>
+        <a class="nav-link active" href="/" aria-current="page"><span class="nav-icon">⌂</span> 개요</a>
+        <a class="nav-link" href="#servers"><span class="nav-icon">▤</span> 서버 목록</a>
+        <a class="nav-link" href="#history"><span class="nav-icon">◷</span> 검사 기록</a>
+        <a class="nav-link" href="/pricing"><span class="nav-icon">✦</span> 요금제</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="status-line"><span class="status-dot"></span> 서비스 정상 운영</div>
-        <div class="sidebar-version">서버스코프 / 0.2.0</div>
+        <div class="sidebar-version">SERVERSCOPE / 0.2.0</div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="breadcrumb">작업 공간 <span>/</span> 개요</div>
+        <div class="breadcrumb">WORKSPACE <span>/</span> 개요</div>
         <div class="topbar-actions">
           {% if bot_invite_url %}<a class="quiet-button" href="/invite">봇 초대하기 ↗</a>{% endif %}
           {% if user %}
@@ -51,9 +53,9 @@
       <section class="page-content">
         <div class="page-heading">
           <div>
-            <div class="eyebrow">서버 상태 / 개요</div>
+            <div class="eyebrow">SERVER MANAGEMENT / OVERVIEW</div>
             <h1>서버 개요</h1>
-            <p class="page-description">디스코드 서버의 권한과 주요 설정을 한곳에서 점검하세요.</p>
+            <p class="page-description">Discord 서버의 상태와 주요 설정을 한곳에서 확인하고 관리하세요.</p>
           </div>
           <div class="heading-date"><span class="live-dot"></span> 연결 상태</div>
         </div>
@@ -62,8 +64,8 @@
         <section class="welcome-panel">
           <div class="welcome-copy">
             <div class="eyebrow">DISCORD SERVER REVIEW</div>
-            <h2>서버 설정을<br>한눈에 확인하세요.</h2>
-            <p>역할 권한과 채널 공개 범위를 점검해, 관리자가 놓치기 쉬운 설정을 정리합니다.</p>
+            <h2>서버의 상태를<br>더 명확하게.</h2>
+            <p>역할 권한과 채널 공개 범위를 점검하고, 관리자가 놓치기 쉬운 설정을 정리합니다.</p>
             {% if user %}
             <a class="primary-button" href="/"><span class="discord-mark">◈</span> 대시보드로 이동 <span class="button-arrow">↗</span></a>
             {% elif oauth_ready %}
@@ -75,34 +77,34 @@
           </div>
           <div class="welcome-art" aria-hidden="true">
             <div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
-            <div class="art-core"><span class="core-mark">S</span><span class="core-caption">서버 상태</span></div>
-            <div class="art-tag tag-top">접근 권한 관리 <b>●</b></div>
-            <div class="art-tag tag-bottom">읽기 전용 검사 <b>↗</b></div>
+            <div class="art-core"><span class="core-mark">S</span><span class="core-caption">SERVER SCOPE</span></div>
+            <div class="art-tag tag-top">ACCESS CONTROL <b>●</b></div>
+            <div class="art-tag tag-bottom">READ ONLY AUDIT <b>↗</b></div>
           </div>
         </section>
         {% else %}
-        <section class="summary-grid" aria-label="요약">
+        <section class="summary-grid" aria-label="서버 현황 요약">
           <article class="summary-card">
             <div class="card-label">관리 가능한 서버</div>
             <div class="summary-value" id="server-count">—</div>
-            <div class="summary-foot">디스코드 계정 권한 기준</div>
+            <div class="summary-foot">Discord 계정 권한 기준</div>
           </article>
           <article class="summary-card">
             <div class="card-label">봇 연결 서버</div>
             <div class="summary-value" id="connected-count">—</div>
-            <div class="summary-foot">검사 실행이 가능한 서버</div>
+            <div class="summary-foot">검사를 실행할 수 있는 서버</div>
           </article>
           <article class="summary-card">
             <div class="card-label">최근 검사</div>
             <div class="summary-value summary-word" id="last-audit">기록 없음</div>
-            <div class="summary-foot">검사 기록은 계정에 저장됩니다</div>
+            <div class="summary-foot">계정에 저장된 검사 이력</div>
           </article>
         </section>
 
         <section class="plan-usage-panel" id="plan-usage-panel" aria-label="요금제 사용량">
           <div class="plan-usage-heading">
-            <div><div class="eyebrow">PLAN USAGE</div><h2 id="plan-title">요금제 사용량</h2></div>
-            <a class="plan-manage-link" href="/pricing">요금제 보러 가기 <span aria-hidden="true">↗</span></a>
+            <div><div class="eyebrow">PLAN &amp; USAGE</div><h2 id="plan-title">요금제 사용량</h2></div>
+            <a class="plan-manage-link" href="/pricing">요금제 자세히 보기 <span aria-hidden="true">↗</span></a>
           </div>
           <div class="plan-usage-grid">
             <div class="plan-usage-item">
@@ -122,7 +124,7 @@
 
         <section class="content-section" id="servers">
           <div class="section-heading">
-            <div><div class="eyebrow">내 작업 공간</div><h2>내 서버</h2></div>
+            <div><div class="eyebrow">YOUR WORKSPACE</div><h2>서버 목록</h2></div>
             <span class="section-meta" id="server-meta">불러오는 중</span>
           </div>
           <div class="server-list" id="server-list">
@@ -132,7 +134,7 @@
 
         <section class="content-section history-section" id="history">
           <div class="section-heading">
-            <div><div class="eyebrow">활동 내역</div><h2>최근 검사 기록</h2></div>
+            <div><div class="eyebrow">AUDIT ACTIVITY</div><h2>검사 기록</h2></div>
           </div>
           <div class="history-panel" id="history-panel">
             <div class="empty-state">아직 저장된 검사 기록이 없습니다.</div>
@@ -144,11 +146,11 @@
           <div class="pricing-promo">
             <div class="pricing-promo-copy">
               <div class="eyebrow">SERVERSCOPE PRO</div>
-              <h2>더 많은 서버를 한곳에서 관리하세요.</h2>
-              <p>여러 서버를 관리하고 있다면 Pro로 검사 범위를 넓혀보세요. 서버 최대 5개와 월 검사 30회, 90일간의 검사 기록을 이용할 수 있습니다.</p>
-              <div class="pricing-promo-price"><strong>₩4,900</strong> / 월 <span>연간 ₩35,000 선택 가능</span></div>
+              <h2>더 많은 서버를 여유롭게 관리하세요.</h2>
+              <p>Pro에서는 서버 최대 5개, 월 검사 30회와 90일간의 검사 기록을 이용할 수 있습니다.</p>
+              <div class="pricing-promo-price"><strong>₩4,900</strong> / 월 <span>연간 구독 선택 가능</span></div>
             </div>
-            <a class="pricing-promo-link" href="/pricing">요금제 보러 가기 <span aria-hidden="true">↗</span></a>
+            <a class="pricing-promo-link" href="/pricing">요금제 확인하기 <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
@@ -160,6 +162,7 @@
     </main>
   </div>
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
-  {% if user %}<script src="/static/js/app.js" defer></script>{% endif %}
+  {% if user %}<script src="/static/js/app.js?v=20261204-redesign-nav" defer></script>{% endif %}
+  <script src="/static/js/redesign.js?v=20261204-redesign-nav" defer></script>
 </body>
 </html>
