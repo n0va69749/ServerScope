@@ -133,16 +133,22 @@ def build_recurring_router(settings, session_factory) -> APIRouter:
                     "orderId": order_id,
                     "orderName": PRO_MONTHLY_ORDER_NAME,
                 },
-                headers={**auth_headers(), "Idempotency-Key": order_id},
+                headers=auth_headers(),
                 timeout=70.0,
             )
             if response.is_success:
                 payload = response.json()
                 return (payload if isinstance(payload, dict) else None), "response"
+            if 400 <= response.status_code < 500 and response.status_code != 409:
+                try:
+                    error_payload = response.json()
+                except ValueError:
+                    error_payload = {"status": "FAILED", "code": "PROVIDER_REJECTED"}
+                return error_payload, "rejected"
         except (httpx.HTTPError, ValueError):
             pass
 
-        # Never create a fresh order after a timeout: query using the original ID.
+        # Never create a fresh order after a timeout or conflict: query using the original ID.
         recovered = await find_payment_by_order(client, order_id)
         if recovered is not None:
             return recovered, "recovered"
