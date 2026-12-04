@@ -6,7 +6,7 @@ from datetime import timedelta, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -212,21 +212,27 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
                 if response.is_success:
                     provider_payment = response.json()
                 else:
-                    # A failed confirm response can be ambiguous; query the payment before deciding.
+                    # A non-2xx confirmation can still be ambiguous. Only a
+                    # verified DONE payment may grant Pro; otherwise preserve
+                    # the same order/payment key for a safe retry or review.
                     query = await client.get(
                         "https://api.tosspayments.com/v1/payments/" + quote(payment_key, safe=""),
                         headers={"Authorization": auth_header},
                     )
                     if query.is_success:
-                        provider_payment = query.json()
+                        query_payload = query.json()
+                        provider_payment = query_payload if isinstance(query_payload, dict) else None
                     else:
-                        payment.status = "failed"
-                        payment.provider_status = "FAILED"
-                        db.commit()
-                        raise HTTPException(status_code=400, detail="결제가 승인되지 않았습니다. 결제 내역을 확인한 뒤 다시 시도해 주세요.")
-            except httpx.HTTPError as exc:
-                db.rollback()
-                raise HTTPException(status_code=502, detail="결제 승인 상태를 확인하지 못했습니다. 잠시 후 결제 내역을 다시 확인해 주세요.") from exc
+                        provider_payment = None
+            except (httpx.HTTPError, ValueError):
+                # The initial request may have succeeded at Toss even when the
+                # response was lost. Keep the committed confirming state and
+                # allow the same order/payment key to be reconciled later.
+                db.expire_all()
+                return JSONResponse(
+                    status_code=202,
+                    content={"success": False, "status": "pending_reconciliation"},
+                )
 
         if (
             not isinstance(provider_payment, dict)
@@ -235,10 +241,20 @@ def build_payment_router(settings, session_factory, templates: Jinja2Templates) 
             or provider_payment.get("paymentKey") != payment_key
             or provider_payment.get("totalAmount") != payment.amount
         ):
+            # A missing lookup result or a non-final provider state is not
+            # proof that the charge failed. Do not release this order for a
+            # second payment and do not mark it failed prematurely.
+            provider_status = str((provider_payment or {}).get("status", ""))[:30]
+            if provider_status not in {"CANCELED", "ABORTED", "EXPIRED"}:
+                db.expire_all()
+                return JSONResponse(
+                    status_code=202,
+                    content={"success": False, "status": "pending_reconciliation"},
+                )
             payment.status = "failed"
-            payment.provider_status = str((provider_payment or {}).get("status", "UNKNOWN"))[:30]
+            payment.provider_status = provider_status
             db.commit()
-            raise HTTPException(status_code=400, detail="결제 승인 정보를 검증하지 못했습니다.")
+            raise HTTPException(status_code=400, detail="결제가 완료되지 않았습니다. 새 주문을 만들어 주세요.")
 
         apply_manual_pro(db, user.discord_id, payment, provider_payment)
         db.commit()
