@@ -202,6 +202,43 @@ class WebApplicationTests(unittest.TestCase):
         self.assertIn("자동결제 비활성화", response.text)
         self.assertIn("운영 설정에서는 비활성화", response.text)
 
+    def test_recurring_auth_stays_disabled_without_provider_setup(self):
+        user_id = "100000000000000092"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="recurring-disabled-test",
+                    global_name="Recurring Disabled Test",
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+            response = client.post(
+                "/api/billing/subscription/auth",
+                headers={"X-CSRF-Token": csrf},
+            )
+
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("테스트 API 키", response.json()["detail"])
+
+    def test_renewal_endpoint_is_disabled_by_default(self):
+        with TestClient(app) as client:
+            response = client.post("/internal/billing/renew-due")
+        self.assertEqual(response.status_code, 503)
+
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
             response = client.get("/api/me")
