@@ -23,11 +23,12 @@ from .config import Settings
 from .database import Base, build_database
 from .discord_api import MANAGE_GUILD, ADMINISTRATOR
 from .models import (
-    AuditJob, AuditQuotaReservation, AuditRun, GuildAccess, PlanUsage,
+    AuditJob, AuditQuotaReservation, AuditRun, GuildAccess, PaymentSubscription, PlanUsage,
     RegisteredGuild, User, UserPlan, WorkerGuild, WorkerState, utcnow,
 )
 from .plans import PLAN_LIMITS, ensure_user_plan, get_plan_usage, plan_context, settle_audit_quota
 from .payment_routes import build_payment_router
+from .recurring_billing import build_recurring_router
 
 ROOT = Path(__file__).resolve().parent
 settings = Settings.from_env()
@@ -45,6 +46,7 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT / "templates")
 app.include_router(build_payment_router(settings, SessionLocal, templates))
+app.include_router(build_recurring_router(settings, SessionLocal))
 
 
 @app.on_event("startup")
@@ -268,6 +270,9 @@ def billing_page(request: Request, db: Session = Depends(get_db)):
     context = plan_context(db, user.discord_id)
     db.commit()
     is_pro = context["plan"] == "pro"
+    payment_subscription = db.get(PaymentSubscription, user.discord_id)
+    recurring_status = payment_subscription.status if payment_subscription else "none"
+    recurring_next_billing = payment_subscription.next_billing_at if payment_subscription else None
     return templates.TemplateResponse(
         request=request,
         name="billing.html",
@@ -280,6 +285,9 @@ def billing_page(request: Request, db: Session = Depends(get_db)):
             "period_end": context["period_end"].astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y년 %m월 %d일"),
             "subscription_connected": is_pro and record.subscription_status == "active",
             "payment_ready": settings.toss_test_ready,
+            "recurring_ready": settings.toss_billing_ready,
+            "recurring_status": recurring_status,
+            "recurring_next_billing": (recurring_next_billing.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y년 %m월 %d일") if recurring_next_billing else None),
         },
     )
 
