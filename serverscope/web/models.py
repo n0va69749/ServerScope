@@ -118,3 +118,39 @@ class AuditQuotaReservation(Base):
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(String(12), default="reserved", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PaymentRecord(Base):
+    __tablename__ = "web_payment_records"
+    __table_args__ = (UniqueConstraint("order_id", name="uq_payment_order_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    payment_key: Mapped[str | None] = mapped_column(String(200), unique=True, nullable=True)
+    payment_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    order_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(20), default="tosspayments", nullable=False)
+    provider_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PaymentSubscription(Base):
+    __tablename__ = "web_payment_subscriptions"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), default="tosspayments", nullable=False)
+    customer_key: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    billing_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending_auth", nullable=False)
+    next_billing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    renewal_order_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    renewal_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

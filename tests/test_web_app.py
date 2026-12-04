@@ -2,12 +2,14 @@ import base64
 import json
 import os
 import re
+import httpx
 import tempfile
 import unittest
 from unittest.mock import PropertyMock, patch
 from datetime import timedelta
 
 from itsdangerous import TimestampSigner
+from cryptography.fernet import Fernet
 
 _db_file = tempfile.NamedTemporaryFile(prefix="serverscope-test-", suffix=".db", delete=False)
 _db_file.close()
@@ -17,7 +19,7 @@ os.environ["COOKIE_SECURE"] = "false"
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from serverscope.web.main import SessionLocal, _guild_access, app, settings
-from serverscope.web.models import GuildAccess, User, utcnow
+from serverscope.web.models import GuildAccess, PaymentRecord, PaymentSubscription, User, UserPlan, utcnow
 
 
 class WebApplicationTests(unittest.TestCase):
@@ -177,6 +179,333 @@ class WebApplicationTests(unittest.TestCase):
                 _guild_access(db, user, stale_access.guild_id)
         self.assertEqual(raised.exception.status_code, 403)
         self.assertIn("다시 로그인", raised.exception.detail)
+
+    def test_billing_page_shows_recurring_disabled_by_default(self):
+        user_id = "100000000000000091"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="billing-test",
+                    global_name="Billing Test User",
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            response = client.get("/billing")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("자동 갱신 구독", response.text)
+        self.assertIn("자동결제 비활성화", response.text)
+        self.assertIn("운영 설정에서는 비활성화", response.text)
+
+    def test_recurring_auth_stays_disabled_without_provider_setup(self):
+        user_id = "100000000000000092"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="recurring-disabled-test",
+                    global_name="Recurring Disabled Test",
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+            response = client.post(
+                "/api/billing/subscription/auth",
+                headers={"X-CSRF-Token": csrf},
+            )
+
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("테스트 API 키", response.json()["detail"])
+
+    def test_recurring_auth_and_first_charge_activate_only_verified_billing_payment(self):
+        user_id = "100000000000000093"
+        encryption_key = Fernet.generate_key().decode("ascii")
+
+        class StubResponse:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self.is_success = 200 <= status_code < 300
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        class StubAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def get(self, url, **kwargs):
+                # First-charge reconciliation must query before issuing a charge.
+                self.get_called = True
+                return StubResponse(404, {"code": "NOT_FOUND_PAYMENT"})
+
+            async def post(self, url, json=None, **kwargs):
+                if url.endswith("/v1/billing/authorizations/issue"):
+                    return StubResponse(200, {
+                        "billingKey": "billing_key_for_test",
+                        "customerKey": json["customerKey"],
+                    })
+                if "/v1/billing/" in url:
+                    return StubResponse(200, {
+                        "status": "DONE",
+                        "type": "BILLING",
+                        "card": {"number": "123456******1234"},
+                        "orderId": json["orderId"],
+                        "paymentKey": "payment_key_for_test",
+                        "totalAmount": json["amount"],
+                    })
+                raise AssertionError("Unexpected mocked Toss endpoint: " + url)
+
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="recurring-flow-test",
+                    global_name="Recurring Flow Test",
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+
+            with (
+                patch.object(
+                    type(settings), "toss_billing_ready",
+                    new_callable=PropertyMock, return_value=True,
+                ),
+                patch.object(
+                    type(settings), "billing_encryption_key",
+                    new_callable=PropertyMock, return_value=encryption_key,
+                ),
+                patch("serverscope.web.recurring_billing.ensure_test_credentials"),
+                patch("serverscope.web.recurring_billing.toss_basic_auth", return_value="Basic test"),
+                patch("serverscope.web.recurring_billing.httpx.AsyncClient", StubAsyncClient),
+            ):
+                auth = client.post(
+                    "/api/billing/subscription/auth",
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(auth.status_code, 200)
+                customer_key = auth.json()["customerKey"]
+
+                finish = client.get(
+                    "/billing/recurring/success",
+                    params={"authKey": "one-time-auth-key", "customerKey": customer_key},
+                    follow_redirects=False,
+                )
+
+        self.assertEqual(finish.status_code, 303)
+        self.assertEqual(finish.headers["location"], "/billing?recurring=active")
+
+        with SessionLocal() as db:
+            subscription = db.get(PaymentSubscription, user_id)
+            plan = db.get(UserPlan, user_id)
+            payment = db.query(PaymentRecord).filter_by(user_id=user_id).one()
+            self.assertEqual(subscription.status, "active")
+            self.assertIsNotNone(subscription.next_billing_at)
+            self.assertNotIn("billing_key_for_test", subscription.billing_key_encrypted)
+            self.assertEqual(plan.plan, "pro")
+            self.assertEqual(payment.payment_type, "recurring_initial")
+            self.assertEqual(payment.status, "approved")
+            self.assertEqual(payment.provider_status, "DONE")
+
+    def test_failed_provider_key_deletion_still_stops_future_renewals(self):
+        user_id = "100000000000000094"
+        encryption_key = Fernet.generate_key().decode("ascii")
+        billing_key_encrypted = Fernet(encryption_key).encrypt(b"billing_key_for_cancel_test").decode("ascii")
+        cron_secret = "cancel-test-cron-secret-" + ("x" * 32)
+
+        class StubResponse:
+            status_code = 503
+            is_success = False
+
+        class StubAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def delete(self, url, **kwargs):
+                return StubResponse()
+
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="cancel-pending-test",
+                    global_name="Cancel Pending Test",
+                ))
+                db.add(PaymentSubscription(
+                    user_id=user_id,
+                    customer_key="ss_customer_key_for_cancel_test_123456",
+                    billing_key_encrypted=billing_key_encrypted,
+                    status="active",
+                    next_billing_at=utcnow() - timedelta(days=1),
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+
+            with (
+                patch.object(
+                    type(settings), "toss_billing_ready",
+                    new_callable=PropertyMock, return_value=True,
+                ),
+                patch.object(
+                    type(settings), "billing_encryption_key",
+                    new_callable=PropertyMock, return_value=encryption_key,
+                ),
+                patch.object(
+                    type(settings), "billing_cron_secret",
+                    new_callable=PropertyMock, return_value=cron_secret,
+                ),
+                patch("serverscope.web.recurring_billing.ensure_test_credentials"),
+                patch("serverscope.web.recurring_billing.toss_basic_auth", return_value="Basic test"),
+                patch("serverscope.web.recurring_billing.httpx.AsyncClient", StubAsyncClient),
+            ):
+                cancel = client.post(
+                    "/api/billing/subscription/cancel",
+                    headers={"X-CSRF-Token": csrf},
+                )
+                renewal = client.post(
+                    "/internal/billing/renew-due",
+                    headers={"Authorization": "Bearer " + cron_secret},
+                )
+
+        self.assertEqual(cancel.status_code, 502)
+        self.assertEqual(renewal.status_code, 200)
+        self.assertEqual(renewal.json()["processed"], 0)
+        with SessionLocal() as db:
+            subscription = db.get(PaymentSubscription, user_id)
+            self.assertEqual(subscription.status, "cancel_pending")
+            self.assertEqual(subscription.billing_key_encrypted, billing_key_encrypted)
+            self.assertIsNone(subscription.next_billing_at)
+
+    def test_renewal_endpoint_is_disabled_by_default(self):
+        with TestClient(app) as client:
+            response = client.post("/internal/billing/renew-due")
+        self.assertEqual(response.status_code, 503)
+
+    def test_ambiguous_manual_payment_confirmation_stays_pending(self):
+        user_id = "100000000000000095"
+        order_id = "ss_test_ambiguous_order_123456"
+        payment_key = "test_payment_key_ambiguous"
+
+        class StubAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def post(self, *args, **kwargs):
+                raise httpx.ReadTimeout("simulated lost Toss response")
+
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(
+                    discord_id=user_id,
+                    username="ambiguous-payment-test",
+                    global_name="Ambiguous Payment Test",
+                ))
+                db.add(PaymentRecord(
+                    id="ambiguous-payment-record-id",
+                    user_id=user_id,
+                    order_id=order_id,
+                    payment_key=payment_key,
+                    payment_type="one_time",
+                    amount=4900,
+                    order_name="ServerScope Pro 월간 이용권",
+                    status="confirming",
+                    # A confirming order must remain reconcilable even after the
+                    # ordinary 30-minute checkout window has elapsed.
+                    created_at=utcnow() - timedelta(hours=1),
+                ))
+                db.commit()
+
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            signed_cookie = TimestampSigner(secret).sign(session_data).decode("utf-8")
+            client.cookies.set("serverscope_session", signed_cookie)
+            page = client.get("/billing")
+            csrf = re.search(
+                r'<meta name="csrf-token" content="([^"]+)"',
+                page.text,
+            ).group(1)
+
+            with (
+                patch("serverscope.web.payment_routes.ensure_test_credentials"),
+                patch("serverscope.web.payment_routes.toss_basic_auth", return_value="Basic test"),
+                patch("serverscope.web.payment_routes.httpx.AsyncClient", StubAsyncClient),
+            ):
+                response = client.post(
+                    "/api/payments/confirm",
+                    headers={"X-CSRF-Token": csrf},
+                    json={"paymentKey": payment_key, "orderId": order_id, "amount": 4900},
+                )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json()["status"], "pending_reconciliation")
+        with SessionLocal() as db:
+            payment = db.get(PaymentRecord, "ambiguous-payment-record-id")
+            self.assertEqual(payment.status, "confirming")
+            self.assertEqual(payment.payment_key, payment_key)
+            plan = db.get(UserPlan, user_id)
+            self.assertTrue(plan is None or plan.plan == "free")
 
     def test_private_api_requires_login(self):
         with TestClient(app) as client:
