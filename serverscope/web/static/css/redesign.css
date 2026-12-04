@@ -83,6 +83,94 @@ body.drawer-open .site-drawer { transform:translateX(0); visibility:visible; poi
 }
 
 
+
+/* Header layout override: neutralize legacy mobile rules that stack the brand
+   and account controls into separate rows. */
+@media (max-width: 900px) {
+  .main-area > .topbar {
+    display:flex !important;
+    flex-direction:row !important;
+    flex-wrap:nowrap !important;
+    align-items:center !important;
+    justify-content:space-between !important;
+    width:100% !important;
+    height:64px !important;
+    min-height:64px !important;
+    gap:10px !important;
+    padding:0 16px !important;
+  }
+  .main-area > .topbar > .brand {
+    display:inline-flex !important;
+    flex:0 1 auto !important;
+    align-items:center !important;
+    justify-content:flex-start !important;
+    width:auto !important;
+    min-width:0 !important;
+    max-width:52% !important;
+    margin:0 !important;
+    padding:0 !important;
+    gap:8px !important;
+    white-space:nowrap !important;
+    font-size:16px !important;
+    letter-spacing:-.7px !important;
+  }
+  .main-area > .topbar > .brand .brand-mark {
+    flex:0 0 38px !important;
+    width:38px !important;
+    height:38px !important;
+  }
+  .main-area > .topbar > .topbar-actions {
+    display:flex !important;
+    flex:0 0 auto !important;
+    width:auto !important;
+    max-width:48% !important;
+    min-width:0 !important;
+    flex-wrap:nowrap !important;
+    align-items:center !important;
+    justify-content:flex-end !important;
+    gap:8px !important;
+    margin:0 0 0 auto !important;
+  }
+  .main-area > .topbar .user-chip {
+    display:inline-flex !important;
+    flex:0 1 auto !important;
+    width:auto !important;
+    min-width:0 !important;
+    max-width:30vw !important;
+    margin:0 !important;
+    padding:3px 8px 3px 3px !important;
+    align-items:center !important;
+    white-space:nowrap !important;
+  }
+  .main-area > .topbar .user-chip img,
+  .main-area > .topbar .user-chip .avatar-fallback {
+    flex:0 0 28px !important;
+    width:28px !important;
+    height:28px !important;
+  }
+  .main-area > .topbar .user-chip > span:last-child {
+    min-width:0 !important;
+    max-width:calc(30vw - 42px) !important;
+    overflow:hidden !important;
+    text-overflow:ellipsis !important;
+    white-space:nowrap !important;
+  }
+  .main-area > .topbar .menu-toggle {
+    flex:0 0 40px !important;
+    width:40px !important;
+    height:40px !important;
+  }
+}
+@media (max-width: 390px) {
+  .main-area > .topbar { padding-right:11px !important; padding-left:11px !important; gap:6px !important; }
+  .main-area > .topbar > .brand { gap:6px !important; font-size:14px !important; }
+  .main-area > .topbar > .brand .brand-mark { flex-basis:34px !important; width:34px !important; height:34px !important; }
+  .main-area > .topbar > .topbar-actions { gap:6px !important; }
+  .main-area > .topbar .user-chip { max-width:26vw !important; }
+  .main-area > .topbar .user-chip > span:last-child { max-width:calc(26vw - 40px) !important; }
+  .main-area > .topbar .menu-toggle { flex-basis:38px !important; width:38px !important; height:38px !important; }
+}
+
 /* ServerScope introduction page */
 .about-page { min-height:100vh; background:#f6f6fb; }
 .about-hero { position:relative; display:grid; grid-template-columns:1.05fr .95fr; align-items:center; gap:30px; min-height:540px; overflow:hidden; padding:70px clamp(25px,8vw,112px); background:radial-gradient(circle at 79% 35%,rgba(159,132,238,.28),transparent 30%),linear-gradient(115deg,#1d1932,#292147 67%,#34295b); }
