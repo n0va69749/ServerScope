@@ -148,6 +148,48 @@
     });
   }
 
+  function showComparison(data) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'report-backdrop';
+    const delta = data.score_delta;
+    const deltaLabel = delta === null ? '비교 불가' : (delta > 0 ? '+' : '') + delta + '점';
+    const statusLabels = {
+      new: '새로 발견', resolved: '해결됨', unchanged: '유지 중',
+      not_confirmed: '해결 여부 확인 불가'
+    };
+    const statusOrder = ['new', 'not_confirmed', 'unchanged', 'resolved'];
+    const summary = statusOrder.map((key) =>
+      '<span class="count-pill">' + statusLabels[key] + ' ' + Number(data.counts[key] || 0) + '</span>'
+    ).join('');
+    const changes = (data.changes || []).map((item) =>
+      '<article class="finding comparison-finding comparison-' + item.status + '">' +
+      '<div class="finding-title">' + escapeHtml(item.title) +
+      ' <span class="finding-severity">' + escapeHtml(statusLabels[item.status] || item.status) +
+      '</span> <span class="finding-severity">' + severityLabel(item.severity) + '</span></div>' +
+      '<p>' + escapeHtml(item.description) + '</p>' +
+      (item.recommendation ? '<p class="recommendation">권장 조치 · ' + escapeHtml(item.recommendation) + '</p>' : '') +
+      '</article>'
+    ).join('');
+    const partialNote = data.current_complete ? '' :
+      '<div class="partial-note">최신 검사가 부분 검사라서 이전 항목 중 현재 결과에 나타나지 않은 항목은 해결로 확정하지 않았어.</div>';
+    backdrop.innerHTML = '<section class="report-dialog" role="dialog" aria-modal="true" aria-label="검사 결과 비교">' +
+      '<header class="report-head"><h3>' + escapeHtml(data.guild_name) + ' · 검사 결과 비교</h3>' +
+      '<button class="report-close" aria-label="닫기">×</button></header><div class="report-body">' +
+      '<div class="report-score">' + deltaLabel + '<small>이전 검사 대비 점수 변화</small></div>' +
+      '<div class="section-meta">이전 ' + new Date(data.previous.created_at).toLocaleString('ko-KR') +
+      ' · 최신 ' + new Date(data.current.created_at).toLocaleString('ko-KR') + '</div>' +
+      '<div class="report-counts">' + summary + '</div>' + partialNote +
+      (changes || '<div class="empty-state">비교할 검사 항목이 없습니다.</div>') +
+      '</div></section>';
+    document.body.append(backdrop);
+    const close = () => backdrop.remove();
+    backdrop.querySelector('.report-close').addEventListener('click', close);
+    backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+    document.addEventListener('keydown', function onKey(event) {
+      if (event.key === 'Escape') { close(); document.removeEventListener('keydown', onKey); }
+    });
+  }
+
   async function loadHistory() {
     const data = await request('/api/audit-history');
     const audits = (data.audits || []).slice(0, 8);
@@ -163,12 +205,15 @@
         : '차감 정보 없음';
       const chargeClass = audit.quota_status === 'consumed' ? 'charged'
         : audit.quota_status === 'released' ? 'not-charged' : 'charge-unknown';
+      const compareButton = currentPlan?.plan === 'pro'
+        ? '<button class="history-compare-button" type="button" data-audit-compare="' + escapeHtml(audit.id) + '">이전 검사와 비교</button>'
+        : '';
       return '<div class="history-row"><div class="history-main"><div class="history-name">' + escapeHtml(audit.guild_name) +
         '</div><div class="history-date">' + new Date(audit.created_at).toLocaleString('ko-KR') +
         '</div><span class="history-charge ' + chargeClass + '">' + chargeLabel + '</span></div>' +
         '<div class="history-score">' + (audit.score === null ? '—' : audit.score + '/100') +
-        '</div><button class="history-view-button" type="button" data-audit-result="' + escapeHtml(audit.id) +
-        '">검사 결과 보기 <span aria-hidden="true">↗</span></button></div>';
+        '</div><div class="history-actions"><button class="history-view-button" type="button" data-audit-result="' + escapeHtml(audit.id) +
+        '">검사 결과 보기 <span aria-hidden="true">↗</span></button>' + compareButton + '</div></div>';
     }).join('');
   }
 
@@ -183,6 +228,19 @@
   }
 
   history?.addEventListener('click', async (event) => {
+    const compareButton = event.target.closest('[data-audit-compare]');
+    if (compareButton) {
+      compareButton.disabled = true;
+      try {
+        const data = await request('/api/audits/' + encodeURIComponent(compareButton.dataset.auditCompare) + '/compare');
+        showComparison(data);
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        compareButton.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest('[data-audit-result]');
     if (!button) return;
     button.disabled = true;
