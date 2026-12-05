@@ -1169,7 +1169,10 @@ def compare_audit(
     if current is None or current.user_id != user.discord_id:
         raise HTTPException(status_code=404, detail="검사 기록을 찾을 수 없습니다.")
     cutoff = utcnow() - timedelta(days=90)
-    if current.created_at < cutoff:
+    current_created_at = current.created_at
+    if current_created_at.tzinfo is None:
+        current_created_at = current_created_at.replace(tzinfo=timezone.utc)
+    if current_created_at < cutoff:
         raise HTTPException(status_code=404, detail="90일 보관 기간이 지난 검사 기록입니다.")
 
     previous = db.scalar(
