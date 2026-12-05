@@ -982,7 +982,7 @@ async def save_scheduled_audit(
     run_time = str(payload.get("run_time", "09:00"))
     if frequency not in {"daily", "weekly"}:
         raise HTTPException(status_code=400, detail="검사 주기는 매일 또는 매주만 선택할 수 있습니다.")
-    if not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", run_time):
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", run_time):
         raise HTTPException(status_code=400, detail="검사 시간은 HH:MM 형식이어야 합니다.")
     _guild_access(db, user, guild_id)
     registered = db.scalar(select(RegisteredGuild).where(
