@@ -61,6 +61,24 @@ class AuditJob(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ScheduledAudit(Base):
+    __tablename__ = "web_scheduled_audits"
+    __table_args__ = (UniqueConstraint("user_id", "guild_id", name="uq_scheduled_audit_user_guild"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("web_users.discord_id", ondelete="CASCADE"), index=True)
+    guild_id: Mapped[str] = mapped_column(String(24), index=True)
+    guild_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    frequency: Mapped[str] = mapped_column(String(10), default="weekly", nullable=False)
+    run_time: Mapped[str] = mapped_column(String(5), default="09:00", nullable=False)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str] = mapped_column(String(20), default="waiting", nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class WorkerState(Base):
     __tablename__ = "web_worker_state"
 
