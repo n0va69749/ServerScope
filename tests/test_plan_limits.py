@@ -235,6 +235,63 @@ class PlanLimitTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 429)
         self.assertEqual(PLAN_LIMITS["pro"]["audits"], 30)
 
+    def test_pro_audit_comparison_groups_new_resolved_and_unchanged_findings(self):
+        now = utcnow()
+        self.db.add(UserPlan(
+            user_id=self.user_id, plan="pro", billing_interval="monthly",
+            subscription_status="active",
+            current_period_start=now - timedelta(days=1),
+            current_period_end=now + timedelta(days=29),
+        ))
+        old_report = {
+            "guild_id": self.guild_ids[0], "guild_name": "Compare Test", "score": 70,
+            "collection_complete": True,
+            "findings": [
+                {"rule_id": "RULE-A", "resource_type": "role", "resource_id": 1,
+                 "title": "기존 문제", "severity": "high", "description": "old"},
+                {"rule_id": "RULE-B", "resource_type": "channel", "resource_id": 2,
+                 "title": "유지 문제", "severity": "medium", "description": "same"},
+            ],
+        }
+        new_report = {
+            "guild_id": self.guild_ids[0], "guild_name": "Compare Test", "score": 85,
+            "collection_complete": True,
+            "findings": [
+                {"rule_id": "RULE-B", "resource_type": "channel", "resource_id": 2,
+                 "title": "유지 문제", "severity": "medium", "description": "same"},
+                {"rule_id": "RULE-C", "resource_type": "role", "resource_id": 3,
+                 "title": "새 문제", "severity": "high", "description": "new"},
+            ],
+        }
+        old_id, new_id = str(uuid.uuid4()), str(uuid.uuid4())
+        self.db.add_all([
+            AuditRun(id=old_id, user_id=self.user_id, guild_id=self.guild_ids[0],
+                     guild_name="Compare Test", score=70,
+                     result_json=json.dumps(old_report), created_at=now - timedelta(hours=2)),
+            AuditRun(id=new_id, user_id=self.user_id, guild_id=self.guild_ids[0],
+                     guild_name="Compare Test", score=85,
+                     result_json=json.dumps(new_report), created_at=now - timedelta(hours=1)),
+        ])
+        self.db.commit()
+        result = web_main.compare_audit(new_id, self.user, self.db)
+        self.assertEqual(result["score_delta"], 15)
+        self.assertEqual(result["counts"]["new"], 1)
+        self.assertEqual(result["counts"]["resolved"], 1)
+        self.assertEqual(result["counts"]["unchanged"], 1)
+
+    def test_free_plan_cannot_compare_audit_results(self):
+        now = utcnow()
+        run_id = str(uuid.uuid4())
+        self.db.add(AuditRun(
+            id=run_id, user_id=self.user_id, guild_id=self.guild_ids[0],
+            guild_name="Free Test", score=80, result_json=json.dumps({"findings": []}),
+            created_at=now,
+        ))
+        self.db.commit()
+        with self.assertRaises(HTTPException) as raised:
+            web_main.compare_audit(run_id, self.user, self.db)
+        self.assertEqual(raised.exception.status_code, 403)
+
     def test_expired_pro_falls_back_to_free(self):
         now = utcnow()
         self.db.add(UserPlan(
