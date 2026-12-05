@@ -1946,3 +1946,24 @@ body::before {
 .schedule-next{margin-top:12px}
 .schedule-locked p{margin:8px 0 12px;color:var(--text-muted,#aaa6bd);font-size:13px}
 @media(max-width:600px){.schedule-controls{display:grid;grid-template-columns:1fr 1fr}.schedule-controls button{width:100%}.schedule-card{padding:14px}.schedule-card-head{align-items:flex-start}}
+
+
+/* Premium feature-comparison link on public pricing */
+.pricing-more-link{
+  position:relative;isolation:isolate;display:flex;align-items:center;gap:13px;
+  min-height:76px;margin:17px 0 15px;padding:13px 15px;overflow:hidden;
+  border:1px solid #55466f;border-radius:9px;
+  background:linear-gradient(112deg,rgba(113,83,166,.18),rgba(40,34,55,.52) 54%,rgba(24,22,32,.92));
+  color:#eee8fa;transition:border-color .22s ease,background .22s ease,transform .22s ease,box-shadow .22s ease;
+}
+.pricing-more-link::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(105deg,transparent 15%,rgba(190,166,255,.09) 48%,transparent 78%);transform:translateX(-110%);transition:transform .65s ease}
+.pricing-more-link:hover{border-color:#a78bfa;background:linear-gradient(112deg,rgba(126,91,190,.25),rgba(48,39,65,.72));box-shadow:0 8px 26px rgba(104,75,157,.13);transform:translateY(-2px)}
+.pricing-more-link:hover::before{transform:translateX(110%)}
+.pricing-more-icon{display:grid;flex:0 0 39px;width:39px;height:39px;place-items:center;border:1px solid #655482;border-radius:8px;background:rgba(167,139,250,.12);color:#c8b4ff;font-size:19px}
+.pricing-more-copy{display:grid;min-width:0;gap:3px}
+.pricing-more-eyebrow{color:#a995d0;font:8px "DM Mono",monospace;letter-spacing:1.45px}
+.pricing-more-copy strong{color:#f0eafa;font-size:11px;font-weight:700;letter-spacing:-.15px}
+.pricing-more-copy small{color:#9992a6;font-size:9px;line-height:1.5}
+.pricing-more-arrow{display:grid;flex:0 0 29px;width:29px;height:29px;margin-left:auto;place-items:center;border:1px solid #514465;border-radius:50%;color:#d7c8f4;font-size:15px;transition:background .2s ease,color .2s ease,transform .2s ease}
+.pricing-more-link:hover .pricing-more-arrow{transform:translate(2px,-2px);border-color:#a78bfa;background:#a78bfa;color:#1b1725}
+@media(max-width:650px){.pricing-more-link{min-height:73px;gap:10px;padding:12px}.pricing-more-icon{flex-basis:35px;width:35px;height:35px}.pricing-more-copy strong{font-size:10px}.pricing-more-copy small{font-size:8px}}
