@@ -419,10 +419,20 @@
   const logout = document.getElementById('logout-form');
   logout?.addEventListener('submit', (event) => {
     event.preventDefault();
+    const formData = new FormData(logout);
+    const body = new URLSearchParams();
+    for (const [key, value] of formData.entries()) body.append(key, String(value));
     fetch('/auth/logout', {
       method: 'POST',
-      headers: { 'X-CSRF-Token': csrf },
-      credentials: 'same-origin'
-    }).then(() => { window.location.href = '/'; });
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      credentials: 'same-origin',
+      cache: 'no-store'
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('로그아웃을 완료하지 못했습니다.');
+      window.location.replace('/');
+    }).catch((error) => {
+      toast(error.message || '로그아웃을 완료하지 못했습니다.');
+    });
   });
 })();
