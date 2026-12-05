@@ -63,7 +63,7 @@ class WebApplicationTests(unittest.TestCase):
                     owner=True, permissions="32", updated_at=now,
                 ))
                 db.add(RegisteredGuild(user_id=user_id, guild_id=guild_id, name="Scheduled Test Guild"))
-                db.add(WorkerState(id="primary", last_seen_at=now))
+                db.merge(WorkerState(id="primary", last_seen_at=now))
                 db.add(WorkerGuild(guild_id=guild_id, name="Scheduled Test Guild"))
                 db.commit()
             session_data = base64.b64encode(
@@ -200,7 +200,9 @@ class WebApplicationTests(unittest.TestCase):
             me = client.get("/api/me")
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.headers["location"], "/")
-        self.assertEqual(me.status_code, 401)
+        self.assertEqual(me.status_code, 200)
+        self.assertIn("serverscope_session", response.headers.get("set-cookie", ""))
+        self.assertIn("Max-Age=0", response.headers.get("set-cookie", ""))
 
     def test_logout_rejects_invalid_csrf_token(self):
         with TestClient(app) as client:
