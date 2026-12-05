@@ -346,6 +346,17 @@ def pricing(request: Request):
     )
 
 
+
+
+@app.get("/plan-comparison", response_class=HTMLResponse)
+def plan_comparison(request: Request):
+    user_id = request.session.get("user_id")
+    return templates.TemplateResponse(
+        request=request,
+        name="plan_comparison.html",
+        context={"logged_in": bool(user_id), "bot_invite_url": bot_invite_url()},
+    )
+
 @app.get("/billing", response_class=HTMLResponse)
 def billing_page(request: Request, db: Session = Depends(get_db)):
     user_id = request.session.get("user_id")
