@@ -261,3 +261,16 @@ body.drawer-open .site-drawer { transform:translateX(0); visibility:visible; poi
   .about-disclaimer > a { display:inline-block; margin-top:18px; }
   .about-footer { flex-wrap:wrap; padding:19px 22px; }
 }
+
+
+/* Mobile drawer contrast and legibility fix */
+.site-drawer { opacity:1 !important; filter:none !important; }
+.site-drawer .drawer-link { color:#f0edf8 !important; opacity:1 !important; }
+.site-drawer .drawer-link b { color:#f0edf8 !important; font-size:15px; font-weight:700; }
+.site-drawer .drawer-link > span { color:#b5a8d8 !important; }
+.site-drawer .drawer-link i { color:#c2afff !important; }
+.site-drawer .drawer-status { color:#d0cadf !important; }
+.site-drawer .drawer-bottom small { color:#aaa2bd !important; }
+@media (max-width:600px) {
+  .site-drawer .drawer-link b { font-size:15px; }
+}
