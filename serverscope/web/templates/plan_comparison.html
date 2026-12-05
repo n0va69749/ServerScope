@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111116">
+  <meta name="description" content="ServerScope 무료와 Pro 요금제의 기능을 비교하세요.">
+  <title>요금제 기능 비교 — ServerScope</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+  <style>
+    .compare-hero{position:relative;overflow:hidden;margin-bottom:26px;padding:clamp(25px,5vw,48px);border:1px solid #393149;border-radius:12px;background:radial-gradient(ellipse at 86% 8%,rgba(151,119,224,.2),transparent 38%),linear-gradient(125deg,#1b1924,#211c30 65%,#191720)}
+    .compare-kicker{color:#a995df;font:10px "DM Mono",monospace;letter-spacing:1.8px}
+    .compare-hero h1{margin:13px 0 9px;font-size:clamp(25px,4vw,36px);letter-spacing:-1.4px}
+    .compare-hero p{max-width:570px;margin:0;color:#a6a1b1;font-size:12px;line-height:1.9}
+    .compare-price-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+    .compare-price-chip{padding:9px 12px;border:1px solid #3b3549;border-radius:7px;background:rgba(255,255,255,.025);color:#c8c1d6;font-size:11px}
+    .compare-price-chip strong{color:#f2effa}
+    .compare-table-wrap{overflow:hidden;border:1px solid #302d39;border-radius:10px;background:#17161e}
+    .compare-table{width:100%;border-collapse:collapse;table-layout:fixed}
+    .compare-table th,.compare-table td{padding:17px 19px;border-bottom:1px solid #292631;text-align:center}
+    .compare-table thead th{padding-top:20px;padding-bottom:20px;background:#1d1b26;color:#aaa4b5;font-size:11px;font-weight:650}
+    .compare-table thead th:first-child{width:48%;text-align:left}
+    .compare-table thead th:last-child{background:linear-gradient(145deg,#29213b,#211d2d);color:#d9ccff}
+    .compare-table tbody tr:last-child td{border-bottom:0}
+    .compare-table td:first-child{text-align:left;color:#dedbe6;font-size:12px;font-weight:600}
+    .compare-table td:not(:first-child){color:#aaa5b3;font-size:11px}
+    .compare-table td:last-child{background:rgba(147,119,220,.045);color:#d8cdf5}
+    .compare-table .group-row td{padding:11px 19px;background:#14131a;color:#817a91;font:9px "DM Mono",monospace;letter-spacing:1.3px}
+    .compare-check{color:#bca7ff;font-size:17px}.compare-dash{color:#625e6b;font-size:17px}
+    .compare-value{color:#f0eafa;font-weight:750}
+    .compare-bottom{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:20px;padding:20px 22px;border:1px solid #302b3d;border-radius:10px;background:#1b1923}
+    .compare-bottom strong{display:block;color:#e8e1f6;font-size:13px}
+    .compare-bottom p{margin:6px 0 0;color:#898493;font-size:10px;line-height:1.7}
+    .compare-actions{display:flex;flex:0 0 auto;gap:9px}
+    .compare-actions a{display:inline-flex;min-height:39px;align-items:center;justify-content:center;padding:0 13px;border:1px solid #514465;border-radius:7px;color:#ded4f4;font-size:10px;font-weight:700}
+    .compare-actions a.primary{border-color:#a78bfa;background:#a78bfa;color:#1b1725}
+    .compare-footnote{margin:15px 2px 0;color:#6f6a78;font-size:9px;line-height:1.8}
+    @media(max-width:620px){
+      .compare-hero{padding:25px 20px}.compare-table th,.compare-table td{padding:14px 9px}
+      .compare-table thead th:first-child{width:42%}.compare-table td:first-child{font-size:10px}
+      .compare-table td:not(:first-child),.compare-table thead th{font-size:9px}
+      .compare-table .group-row td{padding:10px 12px}
+      .compare-bottom{display:block;padding:18px}.compare-actions{margin-top:15px}
+      .compare-actions a{flex:1}
+    }
+  </style>
+</head>
+<body class="pricing-page">
+  <div class="app-shell" id="top">
+    <aside class="sidebar">
+      <a class="brand" href="/home" aria-label="ServerScope 홈으로 이동" title="ServerScope 홈">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>server<span class="brand-light">scope</span></span>
+      </a>
+      <div class="workspace-label">SERVER SCOPE</div>
+      <nav class="side-nav" aria-label="주 메뉴">
+        <a class="nav-link" href="/"> <span class="nav-icon">▦</span> 개요</a>
+        <a class="nav-link active" href="/pricing"><span class="nav-icon">₩</span> 요금제</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="status-line"><span class="status-dot"></span> 기능 비교</div><div class="sidebar-version">SERVERSCOPE / PLANS</div></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <div class="breadcrumb"><a href="/pricing">요금제</a> <span>/</span> 기능 비교</div>
+        <div class="topbar-actions">
+          {% if bot_invite_url %}<a class="quiet-button" href="/invite">봇 초대하기 ↗</a>{% endif %}
+          {% if logged_in %}<a class="quiet-button" href="/">대시보드로 이동</a>{% else %}<a class="quiet-button" href="/auth/login">디스코드 로그인</a>{% endif %}
+        </div>
+      </header>
+      <section class="page-content">
+        <div class="compare-hero">
+          <div class="compare-kicker">PLAN OVERVIEW / FEATURE MATRIX</div>
+          <h1>필요한 관리 범위에 맞는 플랜을 선택하세요.</h1>
+          <p>기본적인 서버 점검은 무료로 시작하고, 여러 서버를 꾸준히 관리하거나 검사 기록과 분석 기능을 더 폭넓게 활용하려면 Pro를 선택할 수 있어.</p>
+          <div class="compare-price-row">
+            <span class="compare-price-chip">FREE <strong>₩0</strong></span>
+            <span class="compare-price-chip">PRO <strong>₩4,900 / 월</strong></span>
+          </div>
+        </div>
+        <div class="compare-table-wrap">
+          <table class="compare-table" aria-label="무료 및 Pro 기능 비교">
+            <thead><tr><th>주요 기능</th><th>무료</th><th>PRO</th></tr></thead>
+            <tbody>
+              <tr class="group-row"><td colspan="3">USAGE &amp; CAPACITY</td></tr>
+              <tr><td>서버 등록</td><td><span class="compare-value">1개</span></td><td><span class="compare-value">최대 5개</span></td></tr>
+              <tr><td>월 검사 횟수</td><td><span class="compare-value">3회</span></td><td><span class="compare-value">30회</span></td></tr>
+              <tr><td>검사 횟수 계산</td><td>계정 전체 합산</td><td>계정 전체 합산</td></tr>
+              <tr class="group-row"><td colspan="3">AUDIT &amp; INSIGHTS</td></tr>
+              <tr><td>기본 보안 검사 및 위험 항목 확인</td><td><span class="compare-check">✓</span></td><td><span class="compare-check">✓</span></td></tr>
+              <tr><td>상세 보안 분석 및 개선 권장</td><td><span class="compare-dash">—</span></td><td><span class="compare-check">✓</span></td></tr>
+              <tr><td>이전 검사 결과 비교</td><td><span class="compare-dash">—</span></td><td><span class="compare-check">✓</span></td></tr>
+              <tr><td>PDF 검사 보고서</td><td><span class="compare-dash">—</span></td><td><span class="compare-check">✓</span></td></tr>
+              <tr class="group-row"><td colspan="3">HISTORY &amp; AUTOMATION</td></tr>
+              <tr><td>검사 기록 보관</td><td>최근 3건</td><td><span class="compare-value">90일</span></td></tr>
+              <tr><td>자동 정기 검사</td><td><span class="compare-dash">—</span></td><td><span class="compare-check">✓</span></td></tr>
+              <tr class="group-row"><td colspan="3">SUPPORT</td></tr>
+              <tr><td>지원 우선순위</td><td>일반 지원</td><td><span class="compare-value">우선 지원</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="compare-bottom">
+          <div><strong>서버 관리 규모가 커졌다면 Pro로 확장하세요.</strong><p>월간 또는 연간 구독 방식은 요금제 페이지에서 확인할 수 있어.</p></div>
+          <div class="compare-actions"><a href="/pricing">요금제 보기</a>{% if logged_in %}<a class="primary" href="/billing">구독 관리 ↗</a>{% else %}<a class="primary" href="/auth/login">시작하기 ↗</a>{% endif %}</div>
+        </div>
+        <p class="compare-footnote">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. 무료 플랜은 최근 검사 기록 3건을 보관하며, Pro는 검사 기록을 90일간 보관합니다. 자동 정기 검사는 Pro 전용 기능입니다.</p>
+        <footer class="page-footer"><span>© 2026 ServerScope</span><span>검사 결과는 참고 지표이며 보안 보증을 의미하지 않습니다.</span></footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
