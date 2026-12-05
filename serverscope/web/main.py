@@ -934,6 +934,102 @@ def account_audit_history(
     }
 
 
+def _finding_identity(item: dict) -> tuple[str, str, str]:
+    return (
+        str(item.get("rule_id", "")),
+        str(item.get("resource_type", "")),
+        str(item.get("resource_id", "")),
+    )
+
+
+@app.get("/api/audits/{audit_id}/compare")
+def compare_audit(
+    audit_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    context = plan_context(db, user.discord_id)
+    if context["plan"] != "pro":
+        raise HTTPException(status_code=403, detail="검사 결과 비교는 PRO 전용 기능입니다.")
+
+    current = db.get(AuditRun, audit_id)
+    if current is None or current.user_id != user.discord_id:
+        raise HTTPException(status_code=404, detail="검사 기록을 찾을 수 없습니다.")
+    cutoff = utcnow() - timedelta(days=90)
+    if current.created_at < cutoff:
+        raise HTTPException(status_code=404, detail="90일 보관 기간이 지난 검사 기록입니다.")
+
+    previous = db.scalar(
+        select(AuditRun)
+        .where(
+            AuditRun.user_id == user.discord_id,
+            AuditRun.guild_id == current.guild_id,
+            AuditRun.created_at < current.created_at,
+            AuditRun.created_at >= cutoff,
+        )
+        .order_by(AuditRun.created_at.desc())
+        .limit(1)
+    )
+    if previous is None:
+        raise HTTPException(status_code=404, detail="같은 서버의 이전 검사 기록이 없어 비교할 수 없습니다.")
+
+    old_report = json.loads(previous.result_json or "{}")
+    new_report = json.loads(current.result_json or "{}")
+    old_items = old_report.get("findings", [])
+    new_items = new_report.get("findings", [])
+    old_map = {_finding_identity(item): item for item in old_items if isinstance(item, dict)}
+    new_map = {_finding_identity(item): item for item in new_items if isinstance(item, dict)}
+
+    changes = []
+    for identity in sorted(set(old_map) | set(new_map)):
+        before = old_map.get(identity)
+        after = new_map.get(identity)
+        if before and after:
+            status = "unchanged"
+            item = after
+        elif after:
+            status = "new"
+            item = after
+        else:
+            # An incomplete latest scan cannot prove that a previous finding was fixed.
+            status = "not_confirmed" if not new_report.get("collection_complete", True) else "resolved"
+            item = before
+        changes.append({
+            "status": status,
+            "rule_id": identity[0],
+            "resource_type": identity[1],
+            "resource_id": identity[2],
+            "title": item.get("title", "검사 항목"),
+            "severity": item.get("severity", "info"),
+            "description": item.get("description", ""),
+            "recommendation": item.get("recommendation", ""),
+            "resource_name": item.get("resource_name"),
+        })
+
+    old_score = old_report.get("score")
+    new_score = new_report.get("score")
+    score_delta = (
+        new_score - old_score
+        if isinstance(old_score, int) and isinstance(new_score, int)
+        else None
+    )
+    counts = {
+        status: sum(1 for item in changes if item["status"] == status)
+        for status in ("new", "resolved", "unchanged", "not_confirmed")
+    }
+    return {
+        "guild_id": current.guild_id,
+        "guild_name": current.guild_name,
+        "previous": {"id": previous.id, "created_at": previous.created_at.isoformat(), "score": old_score},
+        "current": {"id": current.id, "created_at": current.created_at.isoformat(), "score": new_score},
+        "score_delta": score_delta,
+        "previous_complete": old_report.get("collection_complete", True),
+        "current_complete": new_report.get("collection_complete", True),
+        "counts": counts,
+        "changes": changes,
+    }
+
+
 @app.get("/api/audits/{audit_id}")
 def get_audit(
     audit_id: str,
