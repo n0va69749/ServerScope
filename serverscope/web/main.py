@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import hmac
 import json
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -24,7 +25,7 @@ from .database import Base, build_database
 from .discord_api import MANAGE_GUILD, ADMINISTRATOR
 from .models import (
     AuditJob, AuditQuotaReservation, AuditRun, GuildAccess, PaymentSubscription, PlanUsage,
-    RegisteredGuild, User, UserPlan, WorkerGuild, WorkerState, utcnow,
+    RegisteredGuild, ScheduledAudit, User, UserPlan, WorkerGuild, WorkerState, utcnow,
 )
 from .plans import PLAN_LIMITS, ensure_user_plan, get_plan_usage, plan_context, settle_audit_quota
 from .payment_routes import build_payment_router
@@ -176,6 +177,79 @@ def _guild_access(db: Session, user: User, guild_id: str) -> GuildAccess:
             detail="Discord 서버 관리 권한 정보가 오래되었습니다. 다시 로그인하여 권한을 갱신해 주세요.",
         )
     return access
+
+
+def _next_scheduled_audit_time(frequency: str, run_time: str, now: datetime | None = None) -> datetime:
+    hour, minute = (int(part) for part in run_time.split(":"))
+    local_now = (now or utcnow()).astimezone(ZoneInfo("Asia/Seoul"))
+    candidate = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if frequency == "daily":
+        if candidate <= local_now:
+            candidate += timedelta(days=1)
+    else:
+        days_until_monday = (7 - local_now.weekday()) % 7
+        candidate += timedelta(days=days_until_monday)
+        if candidate <= local_now:
+            candidate += timedelta(days=7)
+    return candidate.astimezone(timezone.utc)
+
+
+def _enqueue_due_scheduled_audits(db: Session, now: datetime) -> int:
+    due = db.scalars(
+        select(ScheduledAudit)
+        .where(ScheduledAudit.active.is_(True), ScheduledAudit.next_run_at <= now)
+        .order_by(ScheduledAudit.next_run_at.asc())
+        .limit(50)
+        .with_for_update(skip_locked=True)
+    ).all()
+    queued = 0
+    for schedule in due:
+        context = plan_context(db, schedule.user_id, now)
+        if context["plan"] != "pro":
+            schedule.active = False
+            schedule.last_status = "pro_required"
+            schedule.updated_at = now
+            continue
+        registered = db.scalar(select(RegisteredGuild).where(
+            RegisteredGuild.user_id == schedule.user_id,
+            RegisteredGuild.guild_id == schedule.guild_id,
+        ))
+        if registered is None:
+            schedule.active = False
+            schedule.last_status = "server_unregistered"
+            schedule.updated_at = now
+            continue
+        if db.get(WorkerGuild, schedule.guild_id) is None:
+            schedule.next_run_at = _next_scheduled_audit_time(schedule.frequency, schedule.run_time, now)
+            schedule.last_status = "bot_unavailable"
+            schedule.updated_at = now
+            continue
+
+        db.scalar(select(User).where(User.discord_id == schedule.user_id).with_for_update())
+        usage = get_plan_usage(db, schedule.user_id, context["period_start"], create=True)
+        limits = PLAN_LIMITS["pro"]
+        if usage.used_audits + usage.reserved_audits >= limits["audits"]:
+            schedule.next_run_at = context["period_end"]
+            schedule.last_status = "quota_wait"
+            schedule.updated_at = now
+            continue
+
+        job_id = str(uuid.uuid4())
+        db.add(AuditJob(id=job_id, user_id=schedule.user_id, guild_id=schedule.guild_id))
+        db.flush()
+        db.add(AuditQuotaReservation(
+            job_id=job_id,
+            user_id=schedule.user_id,
+            period_start=context["period_start"],
+            status="reserved",
+        ))
+        usage.reserved_audits += 1
+        schedule.last_run_at = now
+        schedule.next_run_at = _next_scheduled_audit_time(schedule.frequency, schedule.run_time, now)
+        schedule.last_status = "queued"
+        schedule.updated_at = now
+        queued += 1
+    return queued
 
 
 def oauth_url(state: str) -> str:
@@ -720,6 +794,8 @@ async def worker_poll(request: Request, db: Session = Depends(get_db)):
         stale_job.claimed_at = None
         stale_job.updated_at = now
 
+    _enqueue_due_scheduled_audits(db, now)
+
     job = db.scalar(
         select(AuditJob).where(AuditJob.status == "queued").order_by(AuditJob.created_at).limit(1)
     )
@@ -856,6 +932,125 @@ def audit_job_status(
     if job.status == "completed":
         return {"status": "completed", "report": json.loads(job.result_json or "{}")}
     return {"status": job.status}
+
+
+@app.get("/api/scheduled-audits")
+def list_scheduled_audits(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    context = plan_context(db, user.discord_id)
+    rows = db.scalars(
+        select(ScheduledAudit)
+        .where(ScheduledAudit.user_id == user.discord_id)
+        .order_by(ScheduledAudit.created_at.asc())
+    ).all()
+    return {
+        "enabled": context["plan"] == "pro",
+        "schedules": [{
+            "id": row.id,
+            "guild_id": row.guild_id,
+            "guild_name": row.guild_name,
+            "frequency": row.frequency,
+            "run_time": row.run_time,
+            "next_run_at": row.next_run_at.isoformat(),
+            "last_run_at": row.last_run_at.isoformat() if row.last_run_at else None,
+            "last_status": row.last_status,
+            "active": row.active,
+        } for row in rows],
+    }
+
+
+@app.post("/api/scheduled-audits/{guild_id}")
+async def save_scheduled_audit(
+    guild_id: str,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    context = plan_context(db, user.discord_id)
+    if context["plan"] != "pro":
+        raise HTTPException(status_code=403, detail="자동 정기 검사는 PRO 전용 기능입니다.")
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="설정 형식이 올바르지 않습니다.") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="설정 형식이 올바르지 않습니다.")
+    frequency = str(payload.get("frequency", "weekly"))
+    run_time = str(payload.get("run_time", "09:00"))
+    if frequency not in {"daily", "weekly"}:
+        raise HTTPException(status_code=400, detail="검사 주기는 매일 또는 매주만 선택할 수 있습니다.")
+    if not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", run_time):
+        raise HTTPException(status_code=400, detail="검사 시간은 HH:MM 형식이어야 합니다.")
+    _guild_access(db, user, guild_id)
+    registered = db.scalar(select(RegisteredGuild).where(
+        RegisteredGuild.user_id == user.discord_id,
+        RegisteredGuild.guild_id == guild_id,
+    ))
+    if registered is None:
+        raise HTTPException(status_code=403, detail="먼저 이 서버를 등록해 주세요.")
+    if not _worker_online(db) or db.get(WorkerGuild, guild_id) is None:
+        raise HTTPException(status_code=503, detail="검사 봇이 해당 서버에 연결된 뒤 예약할 수 있습니다.")
+    db.scalar(select(User).where(User.discord_id == user.discord_id).with_for_update())
+    eligible = db.scalars(
+        select(RegisteredGuild)
+        .where(RegisteredGuild.user_id == user.discord_id)
+        .order_by(RegisteredGuild.registered_at.asc(), RegisteredGuild.id.asc())
+        .limit(PLAN_LIMITS["pro"]["servers"])
+    ).all()
+    if guild_id not in {row.guild_id for row in eligible}:
+        raise HTTPException(status_code=403, detail="현재 요금제에서 검사할 수 있는 서버가 아닙니다.")
+    row = db.scalar(select(ScheduledAudit).where(
+        ScheduledAudit.user_id == user.discord_id,
+        ScheduledAudit.guild_id == guild_id,
+    ))
+    now = utcnow()
+    if row is None:
+        row = ScheduledAudit(
+            id=str(uuid.uuid4()),
+            user_id=user.discord_id,
+            guild_id=guild_id,
+            guild_name=registered.name,
+            frequency=frequency,
+            run_time=run_time,
+            next_run_at=_next_scheduled_audit_time(frequency, run_time, now),
+            active=True,
+            last_status="waiting",
+        )
+        db.add(row)
+    else:
+        row.guild_name = registered.name
+        row.frequency = frequency
+        row.run_time = run_time
+        row.next_run_at = _next_scheduled_audit_time(frequency, run_time, now)
+        row.active = True
+        row.last_status = "waiting"
+        row.updated_at = now
+    db.commit()
+    return {"ok": True, "guild_id": guild_id, "frequency": frequency, "run_time": run_time}
+
+
+@app.delete("/api/scheduled-audits/{guild_id}")
+def pause_scheduled_audit(
+    guild_id: str,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    row = db.scalar(select(ScheduledAudit).where(
+        ScheduledAudit.user_id == user.discord_id,
+        ScheduledAudit.guild_id == guild_id,
+    ))
+    if row is None:
+        raise HTTPException(status_code=404, detail="정기 검사 예약을 찾을 수 없습니다.")
+    row.active = False
+    row.last_status = "paused"
+    row.updated_at = utcnow()
+    db.commit()
+    return {"ok": True, "active": False}
 
 
 @app.get("/api/guilds/{guild_id}/audits")
