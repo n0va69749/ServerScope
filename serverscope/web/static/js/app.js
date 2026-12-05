@@ -213,7 +213,7 @@
         const time = item?.run_time || '09:00';
         const next = item?.next_run_at ? new Date(item.next_run_at).toLocaleString('ko-KR') : '저장 후 표시';
         const status = !item ? '예약 없음' : item.active
-          ? ({queued:'검사 대기 중',quota_wait:'월 검사 횟수 초기화 대기',bot_unavailable:'봇 연결 대기',waiting:'예약 활성화',paused:'일시정지'}[item.last_status] || '예약 활성화')
+          ? ({queued:'검사 대기 중',retry_pending:'실패 재시도 대기 중',quota_wait:'월 검사 횟수 초기화 대기',bot_unavailable:'봇 연결 대기',waiting:'예약 활성화',paused:'일시정지'}[item.last_status] || '예약 활성화')
           : item.last_status === 'pro_required' ? 'PRO 이용 필요' : '일시정지';
         return '<article class="schedule-card" data-schedule-guild="' + escapeHtml(server.id) + '">' +
           '<div class="schedule-card-head"><strong>' + escapeHtml(server.name) + '</strong><span>' + status + '</span></div>' +
