@@ -244,6 +244,7 @@ def _enqueue_due_scheduled_audits(db: Session, now: datetime) -> int:
             status="reserved",
         ))
         usage.reserved_audits += 1
+        schedule.current_job_id = job_id
         schedule.last_run_at = now
         schedule.next_run_at = _next_scheduled_audit_time(schedule.frequency, schedule.run_time, now)
         schedule.last_status = "queued"
@@ -834,6 +835,17 @@ async def worker_complete(job_id: str, request: Request, db: Session = Depends(g
         job.error = str(error)[:500]
         job.updated_at = utcnow()
         settle_audit_quota(db, job.id, consume=False)
+        schedule = db.scalar(select(ScheduledAudit).where(ScheduledAudit.current_job_id == job.id))
+        if schedule is not None:
+            schedule.current_job_id = None
+            if schedule.active and schedule.retry_count < 1:
+                schedule.retry_count += 1
+                schedule.next_run_at = utcnow() + timedelta(minutes=10)
+                schedule.last_status = "retry_pending"
+            else:
+                schedule.retry_count = 0
+                schedule.last_status = "failed"
+            schedule.updated_at = utcnow()
         db.commit()
         return {"ok": True, "status": "failed"}
 
@@ -860,6 +872,12 @@ async def worker_complete(job_id: str, request: Request, db: Session = Depends(g
     # Any valid report consumes one audit, including partial coverage.
     # Only jobs that fail before producing a report release the reservation.
     settle_audit_quota(db, job.id, consume=True)
+    schedule = db.scalar(select(ScheduledAudit).where(ScheduledAudit.current_job_id == job.id))
+    if schedule is not None:
+        schedule.current_job_id = None
+        schedule.retry_count = 0
+        schedule.last_status = "completed"
+        schedule.updated_at = utcnow()
     db.commit()
     return {"ok": True, "status": "completed"}
 
