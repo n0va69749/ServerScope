@@ -190,6 +190,44 @@
     });
   }
 
+  async function loadScheduledAudits(servers, plan) {
+    const panel = document.getElementById('scheduled-audit-panel');
+    if (!panel) return;
+    if (plan.plan !== 'pro') {
+      panel.innerHTML = '<div class="schedule-locked"><strong>자동 정기 검사는 PRO 전용 기능이야.</strong>' +
+        '<p>매일 또는 매주 서버 검사를 예약하고, 검사 기록을 자동으로 쌓을 수 있어.</p>' +
+        '<a class="plan-manage-link" href="/pricing">PRO 요금제 확인하기 ↗</a></div>';
+      return;
+    }
+    try {
+      const data = await request('/api/scheduled-audits');
+      const schedules = new Map((data.schedules || []).map((item) => [item.guild_id, item]));
+      const eligible = servers.filter((server) => server.registered && server.plan_eligible && server.bot_installed);
+      if (!eligible.length) {
+        panel.innerHTML = '<div class="empty-state">정기 검사를 설정하려면 봇이 설치된 등록 서버가 필요해.</div>';
+        return;
+      }
+      panel.innerHTML = '<div class="schedule-list">' + eligible.map((server) => {
+        const item = schedules.get(server.id);
+        const frequency = item?.frequency || 'weekly';
+        const time = item?.run_time || '09:00';
+        const next = item?.next_run_at ? new Date(item.next_run_at).toLocaleString('ko-KR') : '저장 후 표시';
+        const status = !item ? '예약 없음' : item.active
+          ? ({queued:'검사 대기 중',quota_wait:'월 검사 횟수 초기화 대기',bot_unavailable:'봇 연결 대기',waiting:'예약 활성화',paused:'일시정지'}[item.last_status] || '예약 활성화')
+          : item.last_status === 'pro_required' ? 'PRO 이용 필요' : '일시정지';
+        return '<article class="schedule-card" data-schedule-guild="' + escapeHtml(server.id) + '">' +
+          '<div class="schedule-card-head"><strong>' + escapeHtml(server.name) + '</strong><span>' + status + '</span></div>' +
+          '<div class="schedule-controls"><label>주기<select data-schedule-frequency><option value="daily" ' + (frequency==='daily'?'selected':'') + '>매일</option><option value="weekly" ' + (frequency==='weekly'?'selected':'') + '>매주 월요일</option></select></label>' +
+          '<label>검사 시간<input type="time" data-schedule-time value="' + escapeHtml(time) + '"></label>' +
+          '<button type="button" class="schedule-save-button" data-schedule-save>' + (item?.active ? '예약 변경' : '예약 시작') + '</button>' +
+          (item?.active ? '<button type="button" class="schedule-pause-button" data-schedule-pause>일시정지</button>' : '') +
+          '</div><div class="schedule-next">다음 검사 · ' + next + ' (한국 시간 기준)</div></article>';
+      }).join('') + '</div>';
+    } catch (error) {
+      panel.innerHTML = '<div class="empty-state">' + escapeHtml(error.message) + '</div>';
+    }
+  }
+
   async function loadHistory() {
     const data = await request('/api/audit-history');
     const audits = (data.audits || []).slice(0, 8);
@@ -224,8 +262,39 @@
     ]);
     renderPlan(plan);
     renderServers(guildData.guilds, plan);
-    await loadHistory();
+    await Promise.all([loadHistory(), loadScheduledAudits(guildData.guilds, plan)]);
   }
+
+  document.getElementById('scheduled-audit-panel')?.addEventListener('click', async (event) => {
+    const save = event.target.closest('[data-schedule-save]');
+    const pause = event.target.closest('[data-schedule-pause]');
+    if (!save && !pause) return;
+    const card = event.target.closest('[data-schedule-guild]');
+    const guildId = card?.dataset.scheduleGuild;
+    if (!guildId) return;
+    const button = save || pause;
+    button.disabled = true;
+    try {
+      if (save) {
+        await request('/api/scheduled-audits/' + encodeURIComponent(guildId), {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            frequency: card.querySelector('[data-schedule-frequency]').value,
+            run_time: card.querySelector('[data-schedule-time]').value
+          })
+        });
+        toast('자동 정기 검사를 예약했어.');
+      } else {
+        await request('/api/scheduled-audits/' + encodeURIComponent(guildId), {method:'DELETE'});
+        toast('정기 검사를 일시정지했어.');
+      }
+      await refreshDashboard();
+    } catch (error) {
+      toast(error.message);
+      button.disabled = false;
+    }
+  });
 
   history?.addEventListener('click', async (event) => {
     const compareButton = event.target.closest('[data-audit-compare]');
