@@ -19,8 +19,8 @@ os.environ["COOKIE_SECURE"] = "false"
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from serverscope.web.main import SessionLocal, _guild_access, app, settings
-from serverscope.web.models import GuildAccess, PaymentRecord, PaymentSubscription, RegisteredGuild, ScheduledAudit, User, UserPlan, WorkerGuild, WorkerState, utcnow
+from serverscope.web.main import SessionLocal, _enqueue_due_scheduled_audits, _guild_access, _next_scheduled_audit_time, app, settings
+from serverscope.web.models import AuditJob, AuditQuotaReservation, GuildAccess, PaymentRecord, PaymentSubscription, PlanUsage, RegisteredGuild, ScheduledAudit, User, UserPlan, WorkerGuild, WorkerState, utcnow
 
 
 class WebApplicationTests(unittest.TestCase):
@@ -85,6 +85,102 @@ class WebApplicationTests(unittest.TestCase):
         self.assertEqual(schedules[0]["frequency"], "weekly")
         self.assertEqual(schedules[0]["run_time"], "09:30")
         self.assertTrue(schedules[0]["active"])
+
+
+    def test_scheduled_audit_time_uses_korea_timezone_and_weekly_monday(self):
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+
+        # 2026-12-06 is Sunday in Korea. The next weekly 09:30 run is Monday.
+        now = datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc)
+        result = _next_scheduled_audit_time("weekly", "09:30", now)
+        local = result.astimezone(ZoneInfo("Asia/Seoul"))
+        self.assertEqual((local.year, local.month, local.day), (2026, 12, 7))
+        self.assertEqual((local.hour, local.minute), (9, 30))
+
+    def test_due_pro_schedule_creates_job_and_reserves_one_quota(self):
+        user_id = "100000000000000081"
+        guild_id = "123456789012345681"
+        now = utcnow()
+        with SessionLocal() as db:
+            db.merge(User(discord_id=user_id, username="scheduled-queue-test"))
+            db.merge(UserPlan(
+                user_id=user_id, plan="pro", billing_interval="monthly",
+                subscription_status="active",
+                current_period_start=now - timedelta(days=1),
+                current_period_end=now + timedelta(days=29),
+            ))
+            db.add(RegisteredGuild(
+                user_id=user_id, guild_id=guild_id, name="Queue Test Guild",
+            ))
+            db.add(WorkerGuild(guild_id=guild_id, name="Queue Test Guild"))
+            db.add(ScheduledAudit(
+                id="scheduled-queue-test-id",
+                user_id=user_id,
+                guild_id=guild_id,
+                guild_name="Queue Test Guild",
+                frequency="daily",
+                run_time="09:00",
+                next_run_at=now - timedelta(minutes=1),
+                active=True,
+                last_status="waiting",
+            ))
+            db.commit()
+
+            queued = _enqueue_due_scheduled_audits(db, now)
+            db.commit()
+
+            job = db.query(AuditJob).filter_by(user_id=user_id, guild_id=guild_id).one()
+            reservation = db.query(AuditQuotaReservation).filter_by(job_id=job.id).one()
+            usage = db.query(PlanUsage).filter_by(user_id=user_id).one()
+            schedule = db.get(ScheduledAudit, "scheduled-queue-test-id")
+
+            self.assertEqual(queued, 1)
+            self.assertEqual(job.status, "queued")
+            self.assertEqual(reservation.status, "reserved")
+            self.assertEqual(usage.reserved_audits, 1)
+            self.assertEqual(schedule.current_job_id, job.id)
+            self.assertEqual(schedule.last_status, "queued")
+            self.assertGreater(schedule.next_run_at, now)
+
+    def test_due_schedule_is_disabled_when_pro_plan_has_expired(self):
+        user_id = "100000000000000082"
+        guild_id = "123456789012345682"
+        now = utcnow()
+        with SessionLocal() as db:
+            db.merge(User(discord_id=user_id, username="expired-schedule-test"))
+            db.merge(UserPlan(
+                user_id=user_id, plan="pro", billing_interval="monthly",
+                subscription_status="active",
+                current_period_start=now - timedelta(days=40),
+                current_period_end=now - timedelta(days=1),
+            ))
+            db.add(RegisteredGuild(
+                user_id=user_id, guild_id=guild_id, name="Expired Test Guild",
+            ))
+            db.add(WorkerGuild(guild_id=guild_id, name="Expired Test Guild"))
+            db.add(ScheduledAudit(
+                id="scheduled-expired-test-id",
+                user_id=user_id,
+                guild_id=guild_id,
+                guild_name="Expired Test Guild",
+                frequency="daily",
+                run_time="09:00",
+                next_run_at=now - timedelta(minutes=1),
+                active=True,
+                last_status="waiting",
+            ))
+            db.commit()
+
+            queued = _enqueue_due_scheduled_audits(db, now)
+            db.commit()
+            schedule = db.get(ScheduledAudit, "scheduled-expired-test-id")
+            jobs = db.query(AuditJob).filter_by(user_id=user_id, guild_id=guild_id).count()
+
+            self.assertEqual(queued, 0)
+            self.assertFalse(schedule.active)
+            self.assertEqual(schedule.last_status, "pro_required")
+            self.assertEqual(jobs, 0)
 
     def test_health_route(self):
         with TestClient(app) as client:
