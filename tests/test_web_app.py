@@ -20,10 +20,72 @@ os.environ["COOKIE_SECURE"] = "false"
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from serverscope.web.main import SessionLocal, _guild_access, app, settings
-from serverscope.web.models import GuildAccess, PaymentRecord, PaymentSubscription, User, UserPlan, utcnow
+from serverscope.web.models import GuildAccess, PaymentRecord, PaymentSubscription, RegisteredGuild, ScheduledAudit, User, UserPlan, WorkerGuild, WorkerState, utcnow
 
 
 class WebApplicationTests(unittest.TestCase):
+    def test_scheduled_audits_are_pro_only(self):
+        user_id = "100000000000000071"
+        csrf = "scheduled-free-csrf"
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(discord_id=user_id, username="free-schedule-test"))
+                db.commit()
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id, "csrf_token": csrf}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            client.cookies.set("serverscope_session", TimestampSigner(secret).sign(session_data).decode("utf-8"))
+            response = client.post(
+                "/api/scheduled-audits/123456789012345678",
+                json={"frequency": "weekly", "run_time": "09:00"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("PRO 전용", response.json()["detail"])
+
+    def test_pro_user_can_create_scheduled_audit(self):
+        user_id = "100000000000000072"
+        guild_id = "123456789012345678"
+        csrf = "scheduled-pro-csrf"
+        now = utcnow()
+        with TestClient(app) as client:
+            with SessionLocal() as db:
+                db.merge(User(discord_id=user_id, username="pro-schedule-test"))
+                db.merge(UserPlan(
+                    user_id=user_id, plan="pro", billing_interval="monthly",
+                    subscription_status="active",
+                    current_period_start=now - timedelta(days=1),
+                    current_period_end=now + timedelta(days=29),
+                ))
+                db.add(GuildAccess(
+                    user_id=user_id, guild_id=guild_id, name="Scheduled Test Guild",
+                    owner=True, permissions="32", updated_at=now,
+                ))
+                db.add(RegisteredGuild(user_id=user_id, guild_id=guild_id, name="Scheduled Test Guild"))
+                db.add(WorkerState(id="primary", last_seen_at=now))
+                db.add(WorkerGuild(guild_id=guild_id, name="Scheduled Test Guild"))
+                db.commit()
+            session_data = base64.b64encode(
+                json.dumps({"user_id": user_id, "csrf_token": csrf}).encode("utf-8")
+            )
+            secret = settings.session_secret or "development-only-change-this-secret-please"
+            client.cookies.set("serverscope_session", TimestampSigner(secret).sign(session_data).decode("utf-8"))
+            with patch("serverscope.web.main._worker_online", return_value=True):
+                response = client.post(
+                    f"/api/scheduled-audits/{guild_id}",
+                    json={"frequency": "weekly", "run_time": "09:30"},
+                    headers={"X-CSRF-Token": csrf},
+                )
+                listing = client.get("/api/scheduled-audits")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(listing.status_code, 200)
+        schedules = listing.json()["schedules"]
+        self.assertEqual(len(schedules), 1)
+        self.assertEqual(schedules[0]["frequency"], "weekly")
+        self.assertEqual(schedules[0]["run_time"], "09:30")
+        self.assertTrue(schedules[0]["active"])
+
     def test_health_route(self):
         with TestClient(app) as client:
             response = client.get("/health")
