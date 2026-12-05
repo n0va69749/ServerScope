@@ -141,7 +141,7 @@ class WebApplicationTests(unittest.TestCase):
             self.assertEqual(usage.reserved_audits, 1)
             self.assertEqual(schedule.current_job_id, job.id)
             self.assertEqual(schedule.last_status, "queued")
-            self.assertGreater(schedule.next_run_at, now)
+            self.assertGreater(schedule.next_run_at, now.replace(tzinfo=None))
 
     def test_due_schedule_is_disabled_when_pro_plan_has_expired(self):
         user_id = "100000000000000082"
