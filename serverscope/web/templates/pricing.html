@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261204-login-gateway">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261205-pricing-compare-card">
 </head>
 <body class="pricing-page">
   <div class="app-shell" id="top">
@@ -76,7 +76,11 @@
               <li><b>서버 등록 최대 5개</b></li><li><b>월 검사 30회</b> · 계정 전체 합산</li>
               <li>상세 보안 분석 및 개선 권장 사항</li><li>검사 기록 90일 보관</li>
             </ul>
-            <a class="pricing-more-link" href="/plan-comparison">전체 기능 비교하기 <span>↗</span></a>
+            <a class="pricing-more-link" href="/plan-comparison">
+              <span class="pricing-more-icon" aria-hidden="true"><span>▤</span></span>
+              <span class="pricing-more-copy"><span class="pricing-more-eyebrow">DISCOVER PRO</span><strong>무료와 Pro, 한눈에 비교하기</strong><small>전체 기능과 제공 범위를 자세히 확인하세요</small></span>
+              <span class="pricing-more-arrow" aria-hidden="true">↗</span>
+            </a>
             {% if logged_in %}<a class="pricing-action" href="/billing">구독 관리 및 결제 준비 <span>↗</span></a>{% else %}<a class="pricing-action" href="/auth/login">로그인 후 구독 관리 <span>↗</span></a>{% endif %}
           </article>
         </section>
