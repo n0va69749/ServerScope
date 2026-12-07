@@ -1967,3 +1967,29 @@ body::before {
 .pricing-more-arrow{display:grid;flex:0 0 29px;width:29px;height:29px;margin-left:auto;place-items:center;border:1px solid #514465;border-radius:50%;color:#d7c8f4;font-size:15px;transition:background .2s ease,color .2s ease,transform .2s ease}
 .pricing-more-link:hover .pricing-more-arrow{transform:translate(2px,-2px);border-color:#a78bfa;background:#a78bfa;color:#1b1725}
 @media(max-width:650px){.pricing-more-link{min-height:73px;gap:10px;padding:12px}.pricing-more-icon{flex-basis:35px;width:35px;height:35px}.pricing-more-copy strong{font-size:10px}.pricing-more-copy small{font-size:8px}}
+
+
+/* PREMIUM pricing card treatment */
+.public-pricing-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.pricing-card-premium {
+  position:relative; isolation:isolate; overflow:hidden;
+  border-color:#8f70d6;
+  background:radial-gradient(ellipse at 50% 0%,rgba(151,111,255,.26),transparent 54%),linear-gradient(150deg,#282039 0%,#1b1825 52%,#17151e 100%);
+  box-shadow:0 0 0 1px rgba(175,140,255,.12),0 18px 48px rgba(99,64,170,.15);
+  animation:premium-float-glow 4.8s ease-in-out infinite;
+}
+.pricing-card-premium::before {
+  content:""; position:absolute; z-index:-1; inset:-120% -40%;
+  background:linear-gradient(110deg,transparent 42%,rgba(211,190,255,.10) 50%,transparent 58%);
+  transform:translateX(-45%) rotate(12deg); animation:premium-sheen 7s ease-in-out infinite;
+  pointer-events:none;
+}
+.plan-tag-premium {border-color:#9b7ce0;color:#e3d5ff;background:rgba(143,112,214,.2)}
+.premium-action {border-color:#9878df;background:linear-gradient(100deg,#9b7be3,#7255b7);color:#fff}
+.premium-trial-note {display:grid;gap:4px;margin-top:12px;padding:11px 12px;border:1px solid rgba(176,143,255,.36);border-radius:7px;background:rgba(126,91,197,.12);color:#cfc0ef;font-size:10px;line-height:1.6}
+.premium-trial-note strong {color:#eee5ff;font-size:11px}
+.premium-trial-note[hidden] {display:none}
+@keyframes premium-sheen {0%,35%{transform:translateX(-55%) rotate(12deg)}75%,100%{transform:translateX(55%) rotate(12deg)}}
+@keyframes premium-float-glow {0%,100%{box-shadow:0 0 0 1px rgba(175,140,255,.10),0 18px 44px rgba(99,64,170,.12)}50%{box-shadow:0 0 0 1px rgba(175,140,255,.24),0 20px 54px rgba(99,64,170,.23)}}
+@media(max-width:900px){.public-pricing-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.pricing-card-premium,.pricing-card-premium::before{animation:none}}
