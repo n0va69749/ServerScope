@@ -76,11 +76,6 @@
               <li><b>서버 등록 최대 5개</b></li><li><b>월 검사 30회</b> · 계정 전체 합산</li>
               <li>상세 보안 분석 및 개선 권장 사항</li><li>검사 기록 90일 보관</li>
             </ul>
-            <a class="pricing-more-link" href="/plan-comparison">
-              <span class="pricing-more-icon" aria-hidden="true"><span>▤</span></span>
-              <span class="pricing-more-copy"><span class="pricing-more-eyebrow">DISCOVER PRO</span><strong>무료와 Pro, 한눈에 비교하기</strong><small>전체 기능과 제공 범위를 자세히 확인하세요</small></span>
-              <span class="pricing-more-arrow" aria-hidden="true">↗</span>
-            </a>
             {% if logged_in %}<a class="pricing-action" href="/billing">구독 관리 및 결제 준비 <span>↗</span></a>{% else %}<a class="pricing-action" href="/auth/login">로그인 후 구독 관리 <span>↗</span></a>{% endif %}
           </article>
 
@@ -101,6 +96,11 @@
               <li>자동 정기검사 고급 설정</li><li>CSV 검사 결과 내보내기</li><li>최우선 지원</li>
             </ul>
             {% if logged_in %}<a class="pricing-action premium-action" href="/billing">PREMIUM 구독 준비 <span>↗</span></a>{% else %}<a class="pricing-action premium-action" href="/auth/login">로그인 후 구독 준비 <span>↗</span></a>{% endif %}
+            <a class="pricing-more-link pricing-more-link-all" href="/plan-comparison">
+              <span class="pricing-more-icon" aria-hidden="true"><span>▤</span></span>
+              <span class="pricing-more-copy"><span class="pricing-more-eyebrow">PLAN COMPARISON</span><strong>FREE · PRO · PREMIUM 전체 비교하기</strong><small>세 요금제의 기능과 제공 범위를 자세히 확인하세요</small></span>
+              <span class="pricing-more-arrow" aria-hidden="true">↗</span>
+            </a>
           </article>
         </section>
         <p class="pricing-note public-pricing-note">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. PREMIUM 연간 구독은 3일 무료 체험 후 연 ₩67,000이 결제되는 방식으로 기획되었습니다. 체험 종료 전 해지 시 청구되지 않도록 결제 동의와 해지 절차를 명확히 제공할 예정입니다. 현재 실제 결제 및 무료 체험은 활성화되지 않았습니다.</p>
