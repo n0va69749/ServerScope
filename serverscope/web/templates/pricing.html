@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261205-pricing-compare-card">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261207-premium-pricing-v2">
 </head>
 <body class="pricing-page">
   <div class="app-shell" id="top">
@@ -83,6 +83,25 @@
             </a>
             {% if logged_in %}<a class="pricing-action" href="/billing">구독 관리 및 결제 준비 <span>↗</span></a>{% else %}<a class="pricing-action" href="/auth/login">로그인 후 구독 관리 <span>↗</span></a>{% endif %}
           </article>
+
+          <article class="pricing-card pricing-card-premium">
+            <div class="pricing-card-top"><div><div class="pricing-name">PREMIUM</div><div class="pricing-caption">여러 서버를 전문적으로 관리하는 운영자</div></div><span class="plan-tag plan-tag-premium">PREMIUM</span></div>
+            <div class="pricing-period-switch premium-period-switch" role="group" aria-label="PREMIUM 구독 기간 선택">
+              <button class="pricing-period-button premium-period-button active" type="button" data-premium-period="monthly" aria-pressed="true">월간</button>
+              <button class="pricing-period-button premium-period-button" type="button" data-premium-period="yearly" aria-pressed="false">연간 · 3일 무료</button>
+            </div>
+            <div class="pricing-price"><span id="premium-price">₩8,900</span> <small id="premium-period">/ 월</small></div>
+            <div class="pricing-billing-detail" id="premium-billing-detail" aria-live="polite">매월 결제</div>
+            <div class="premium-trial-note" id="premium-trial-note" hidden><strong>첫 3일 무료 체험</strong><span>체험 종료 후 연 ₩67,000 결제 · 체험 중 해지하면 요금이 청구되지 않습니다.</span></div>
+            <div class="pricing-summary">대규모 커뮤니티와 여러 서버를 폭넓게 관리하세요.</div>
+            <div class="pricing-divider"></div>
+            <ul class="pricing-features">
+              <li><b>서버 등록 최대 20개</b></li><li><b>월 검사 100회</b> · 계정 전체 합산</li>
+              <li>상세 보안 분석 및 개선 권장 사항</li><li>검사 기록 365일 보관</li>
+              <li>자동 정기검사 고급 설정</li><li>CSV 검사 결과 내보내기</li><li>최우선 지원</li>
+            </ul>
+            {% if logged_in %}<a class="pricing-action premium-action" href="/billing">PREMIUM 구독 준비 <span>↗</span></a>{% else %}<a class="pricing-action premium-action" href="/auth/login">로그인 후 구독 준비 <span>↗</span></a>{% endif %}
+          </article>
         </section>
         <p class="pricing-note public-pricing-note">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. PREMIUM 연간 구독은 3일 무료 체험 후 연 ₩67,000이 결제되는 방식으로 기획되었습니다. 체험 종료 전 해지 시 청구되지 않도록 결제 동의와 해지 절차를 명확히 제공할 예정입니다. 현재 실제 결제 및 무료 체험은 활성화되지 않았습니다.</p>
         <footer class="page-footer">
@@ -98,7 +117,8 @@
       const price = document.getElementById("pro-price");
       const period = document.getElementById("pro-period");
       const detail = document.getElementById("pro-billing-detail");
-      const discount = document.getElementById("pro-discount");\n      const premiumButtons = document.querySelectorAll(".premium-period-button");\n      const premiumPrice = document.getElementById("premium-price");\n      const premiumPeriod = document.getElementById("premium-period");\n      const premiumDetail = document.getElementById("premium-billing-detail");\n      const premiumTrial = document.getElementById("premium-trial-note");
+      const discount = document.getElementById("pro-discount");
+      const premiumButtons = document.querySelectorAll(".premium-period-button");\n      const premiumPrice = document.getElementById("premium-price");\n      const premiumPeriod = document.getElementById("premium-period");\n      const premiumDetail = document.getElementById("premium-billing-detail");\n      const premiumTrial = document.getElementById("premium-trial-note");
 
       buttons.forEach((button) => {
         button.addEventListener("click", () => {
@@ -112,6 +132,21 @@
           period.textContent = yearly ? "/ 년" : "/ 월";
           detail.textContent = yearly ? "월 환산 약 ₩2,917 · 연 1회 결제" : "매월 결제";
           discount.hidden = !yearly;
+        });
+      });
+
+      premiumButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const yearly = button.dataset.premiumPeriod === "yearly";
+          premiumButtons.forEach((item) => {
+            const active = item === button;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-pressed", String(active));
+          });
+          premiumPrice.textContent = yearly ? "₩67,000" : "₩8,900";
+          premiumPeriod.textContent = yearly ? "/ 년" : "/ 월";
+          premiumDetail.textContent = yearly ? "3일 무료 체험 후 연 1회 결제 · 월 환산 약 ₩5,583" : "매월 결제";
+          premiumTrial.hidden = !yearly;
         });
       });
     })();
