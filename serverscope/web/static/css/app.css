@@ -2216,3 +2216,73 @@ body::before {
     animation:none!important;
   }
 }
+
+
+/* Premium clearly outranks Pro: layered aurora, orbiting glints and stronger pulse */
+.public-pricing-grid > .pricing-card-pro::after {
+  filter:drop-shadow(0 0 7px rgba(172,139,255,.48));
+  animation-duration:6.4s;
+}
+@keyframes pro-scan-beam {
+  0%,14% { opacity:0; transform:translate3d(-125%,0,0) rotate(10deg); }
+  25% { opacity:.58; }
+  63% { opacity:.42; transform:translate3d(125%,0,0) rotate(10deg); }
+  76%,100% { opacity:0; transform:translate3d(145%,0,0) rotate(10deg); }
+}
+.public-pricing-grid > .pricing-card-premium {
+  border-color:#d2baff;
+  box-shadow:0 0 0 1px rgba(218,198,255,.32),0 0 28px rgba(155,112,239,.28),0 22px 62px rgba(112,70,194,.34),inset 0 0 42px rgba(177,139,250,.1);
+  animation:premium-supernova-pulse 3.4s ease-in-out infinite;
+}
+.public-pricing-grid > .pricing-card-premium::before {
+  z-index:1;
+  inset:-130% -65%;
+  background:
+    linear-gradient(108deg,transparent 37%,rgba(190,158,255,.08) 44%,rgba(255,255,255,.78) 49%,rgba(219,197,255,.58) 51%,transparent 59%),
+    linear-gradient(72deg,transparent 43%,rgba(171,133,255,.12) 49%,rgba(238,226,255,.45) 50%,transparent 57%);
+  filter:drop-shadow(0 0 15px rgba(189,153,255,.9));
+  animation:premium-aurora-sweep 5.2s ease-in-out infinite;
+  pointer-events:none;
+}
+.public-pricing-grid > .pricing-card-premium::after {
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:0;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 12% 24%,rgba(255,255,255,.98) 0 1px,transparent 3px),
+    radial-gradient(circle at 28% 78%,rgba(213,190,255,.95) 0 1.5px,transparent 4px),
+    radial-gradient(circle at 48% 18%,rgba(255,255,255,.9) 0 1px,transparent 3px),
+    radial-gradient(circle at 69% 65%,rgba(218,196,255,.98) 0 1.5px,transparent 4px),
+    radial-gradient(circle at 88% 34%,rgba(255,255,255,.95) 0 1px,transparent 3px),
+    radial-gradient(ellipse at 50% 0%,rgba(190,151,255,.2),transparent 62%);
+  background-size:100% 100%;
+  filter:drop-shadow(0 0 8px rgba(192,157,255,.95));
+  mix-blend-mode:screen;
+  animation:premium-stardust 2.8s ease-in-out infinite;
+}
+@keyframes premium-aurora-sweep {
+  0%,10% { transform:translate3d(-58%,0,0) rotate(12deg);opacity:.2; }
+  48% { opacity:1; }
+  82%,100% { transform:translate3d(58%,0,0) rotate(12deg);opacity:.3; }
+}
+@keyframes premium-stardust {
+  0%,100% { opacity:.32; filter:drop-shadow(0 0 4px rgba(192,157,255,.6)); }
+  50% { opacity:1; filter:drop-shadow(0 0 13px rgba(218,195,255,1)); }
+}
+@keyframes premium-supernova-pulse {
+  0%,100% { box-shadow:0 0 0 1px rgba(218,198,255,.24),0 0 24px rgba(155,112,239,.2),0 20px 54px rgba(112,70,194,.27),inset 0 0 30px rgba(177,139,250,.07); }
+  50% { box-shadow:0 0 0 1.5px rgba(235,220,255,.55),0 0 42px rgba(177,132,255,.42),0 25px 72px rgba(129,82,218,.42),inset 0 0 48px rgba(190,151,255,.15); }
+}
+.public-pricing-grid > .pricing-card-premium .pricing-name,
+.public-pricing-grid > .pricing-card-premium .pricing-price {
+  text-shadow:0 0 10px rgba(207,181,255,.42),0 0 24px rgba(170,130,255,.28);
+}
+@media(prefers-reduced-motion:reduce) {
+  .public-pricing-grid > .pricing-card-premium,
+  .public-pricing-grid > .pricing-card-premium::before,
+  .public-pricing-grid > .pricing-card-premium::after {
+    animation:none!important;
+  }
+}
