@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/app.css?v=20261208-tier-visual-v2">
+  <link rel="stylesheet" href="/static/css/app.css?v=20261208-purple-sparkle-v3">
 </head>
 <body class="pricing-page">
   <div class="app-shell" id="top">
@@ -49,6 +49,11 @@
           </div>
           <div class="heading-date">월간 · 연간 구독 선택</div>
         </div>
+        <a class="pricing-more-link pricing-more-link-all pricing-comparison-top" href="/plan-comparison">
+          <span class="pricing-more-icon" aria-hidden="true"><span>▤</span></span>
+          <span class="pricing-more-copy"><span class="pricing-more-eyebrow">PLAN COMPARISON</span><strong>FREE · PLUS · PRO · PREMIUM 전체 비교하기</strong><small>네 요금제의 기능과 제공 범위를 한눈에 비교하세요</small></span>
+          <span class="pricing-more-arrow" aria-hidden="true">↗</span>
+        </a>
         <section class="pricing-grid public-pricing-grid">
           <article class="pricing-card">
             <div class="pricing-card-top"><div><div class="pricing-name">FREE</div><div class="pricing-caption">기본 기능부터 확인하려는 운영자</div></div><span class="plan-tag">무료</span></div>
@@ -111,11 +116,7 @@
               <li>자동 정기검사 고급 설정</li><li>CSV 검사 결과 내보내기</li><li>최우선 지원</li>
             </ul>
             {% if logged_in %}<a class="pricing-action premium-action" href="/billing">PREMIUM 구독 준비 <span>↗</span></a>{% else %}<a class="pricing-action premium-action" href="/auth/login">로그인 후 구독 준비 <span>↗</span></a>{% endif %}
-            <a class="pricing-more-link pricing-more-link-all" href="/plan-comparison">
-              <span class="pricing-more-icon" aria-hidden="true"><span>▤</span></span>
-              <span class="pricing-more-copy"><span class="pricing-more-eyebrow">PLAN COMPARISON</span><strong>FREE · PLUS · PRO · PREMIUM 전체 비교하기</strong><small>네 요금제의 기능과 제공 범위를 자세히 확인하세요</small></span>
-              <span class="pricing-more-arrow" aria-hidden="true">↗</span>
-            </a>
+
           </article>
         </section>
         <p class="pricing-note public-pricing-note">검사 횟수는 계정에 연결된 모든 서버를 합산합니다. PREMIUM 연간 구독은 3일 무료 체험 후 연 ₩67,000이 결제되는 방식으로 기획되었습니다. 체험 종료 전 해지 시 청구되지 않도록 결제 동의와 해지 절차를 명확히 제공할 예정입니다. 현재 실제 결제 및 무료 체험은 활성화되지 않았습니다.</p>
@@ -151,20 +152,6 @@
           period.textContent = yearly ? "/ 년" : "/ 월";
           detail.textContent = yearly ? "월 환산 약 ₩2,917 · 연 1회 결제" : "매월 결제";
           discount.hidden = !yearly;
-        });
-      });
-
-      plusButtons.forEach((button) => {
-        button.addEventListener("click", () => {
-          const yearly = button.dataset.plusPeriod === "yearly";
-          plusButtons.forEach((item) => {
-            const active = item === button;
-            item.classList.toggle("active", active);
-            item.setAttribute("aria-pressed", String(active));
-          });
-          plusPrice.textContent = yearly ? "₩29,000" : "₩2,900";
-          plusPeriod.textContent = yearly ? "/ 년" : "/ 월";
-          plusDetail.textContent = yearly ? "월 환산 약 ₩2,417 · 연 1회 결제" : "매월 결제";
         });
       });
 
