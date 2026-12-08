@@ -6,6 +6,8 @@ import json
 import logging
 import re
 import secrets
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,6 +37,93 @@ from .recurring_billing import build_recurring_router
 ROOT = Path(__file__).resolve().parent
 logger = logging.getLogger("serverscope.oauth")
 settings = Settings.from_env()
+
+# A 429 response from Discord must not trigger a burst of repeated OAuth
+# exchanges. Keep a per-process cooldown and honor Discord's retry hints.
+_OAUTH_RATE_LIMIT_LOCK = threading.Lock()
+_oauth_rate_limit_until = 0.0
+_OAUTH_RATE_LIMIT_FALLBACK_SECONDS = 60.0
+
+
+def _discord_retry_after(response: httpx.Response) -> float:
+    for header_name in ("Retry-After", "X-RateLimit-Reset-After"):
+        raw_value = response.headers.get(header_name)
+        if raw_value:
+            try:
+                return max(1.0, float(raw_value))
+            except (TypeError, ValueError):
+                pass
+    try:
+        payload = response.json()
+    except (ValueError, TypeError):
+        payload = {}
+    if isinstance(payload, dict) and payload.get("retry_after") is not None:
+        try:
+            return max(1.0, float(payload["retry_after"]))
+        except (TypeError, ValueError):
+            pass
+    return _OAUTH_RATE_LIMIT_FALLBACK_SECONDS
+
+
+def _record_discord_oauth_rate_limit(response: httpx.Response) -> int:
+    global _oauth_rate_limit_until
+    retry_after = _discord_retry_after(response)
+    with _OAUTH_RATE_LIMIT_LOCK:
+        _oauth_rate_limit_until = max(_oauth_rate_limit_until, time.monotonic() + retry_after)
+    return int(retry_after + 0.999)
+
+
+def _discord_oauth_cooldown_remaining() -> int:
+    with _OAUTH_RATE_LIMIT_LOCK:
+        return max(0, int(_oauth_rate_limit_until - time.monotonic() + 0.999))
+
+
+def _discord_error_code(response: httpx.Response) -> str:
+    try:
+        payload = response.json()
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    error = payload.get("error") or payload.get("code") or ""
+    return str(error)[:80]
+
+
+def _check_discord_response(response: httpx.Response, stage: str) -> None:
+    if response.status_code == 429:
+        retry_after = _record_discord_oauth_rate_limit(response)
+        scope = response.headers.get("X-RateLimit-Scope", "unknown")
+        is_global = (
+            response.headers.get("X-RateLimit-Global", "").lower() == "true"
+            or scope.lower() == "global"
+            or "global rate limits" in response.text.lower()
+        )
+        logger.warning(
+            "Discord OAuth rate limited: stage=%s scope=%s global=%s retry_after_seconds=%s",
+            stage,
+            scope,
+            is_global,
+            retry_after,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Discord에서 요청을 일시적으로 제한하고 있습니다. "
+                f"약 {retry_after}초 후 로그인 화면에서 다시 시도해 주세요."
+            ),
+            headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
+        )
+    if not response.is_success:
+        logger.warning(
+            "Discord OAuth rejected: stage=%s status=%s error=%s",
+            stage,
+            response.status_code,
+            _discord_error_code(response) or "unspecified",
+        )
+        response.raise_for_status()
+
+
+
 engine, SessionLocal = build_database(settings.database_url)
 
 app = FastAPI(title="ServerScope", docs_url=None, redoc_url=None)
@@ -558,6 +647,17 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
     if not code or not state or not expected or not hmac.compare_digest(expected, state):
         raise HTTPException(status_code=400, detail="OAuth state 검증에 실패했습니다. 다시 로그인해 주세요.")
 
+    remaining_cooldown = _discord_oauth_cooldown_remaining()
+    if remaining_cooldown:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Discord 요청 제한이 아직 해제되지 않았습니다. "
+                f"약 {remaining_cooldown}초 후 로그인 화면에서 다시 시도해 주세요."
+            ),
+            headers={"Retry-After": str(remaining_cooldown), "Cache-Control": "no-store"},
+        )
+
     oauth_stage = "token_exchange"
     try:
         token_response = httpx.post(
@@ -569,41 +669,52 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
                 "code": code,
                 "redirect_uri": settings.discord_redirect_uri,
             },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=12.0,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "User-Agent": "ServerScope (https://serverscope.onrender.com)",
+            },
+            timeout=httpx.Timeout(12.0, connect=5.0),
         )
-        if not token_response.is_success:
-            logger.warning(
-                "Discord OAuth token exchange rejected: status=%s response=%s",
-                token_response.status_code,
-                token_response.text[:300],
+        _check_discord_response(token_response, oauth_stage)
+        token_payload = token_response.json()
+        access_token = token_payload.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            logger.error("Discord OAuth token response omitted access_token")
+            raise HTTPException(
+                status_code=502,
+                detail="Discord 인증 응답을 확인하지 못했습니다. 다시 로그인해 주세요.",
             )
-            token_response.raise_for_status()
-        access_token = token_response.json()["access_token"]
-        headers = {"Authorization": f"Bearer {access_token}"}
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+            "User-Agent": "ServerScope (https://serverscope.onrender.com)",
+        }
 
         oauth_stage = "profile_lookup"
-        profile_response = httpx.get("https://discord.com/api/v10/users/@me", headers=headers, timeout=12.0)
-        if not profile_response.is_success:
-            logger.warning(
-                "Discord OAuth profile lookup rejected: status=%s response=%s",
-                profile_response.status_code,
-                profile_response.text[:300],
-            )
-            profile_response.raise_for_status()
+        profile_response = httpx.get(
+            "https://discord.com/api/v10/users/@me",
+            headers=headers,
+            timeout=httpx.Timeout(12.0, connect=5.0),
+        )
+        _check_discord_response(profile_response, oauth_stage)
 
         oauth_stage = "guild_lookup"
-        guild_response = httpx.get("https://discord.com/api/v10/users/@me/guilds", headers=headers, timeout=12.0)
-        if not guild_response.is_success:
-            logger.warning(
-                "Discord OAuth guild lookup rejected: status=%s response=%s",
-                guild_response.status_code,
-                guild_response.text[:300],
-            )
-            guild_response.raise_for_status()
+        guild_response = httpx.get(
+            "https://discord.com/api/v10/users/@me/guilds",
+            headers=headers,
+            timeout=httpx.Timeout(12.0, connect=5.0),
+        )
+        _check_discord_response(guild_response, oauth_stage)
 
         profile = profile_response.json()
         guilds = guild_response.json()
+        if not isinstance(profile, dict) or not profile.get("id") or not isinstance(guilds, list):
+            logger.error("Discord OAuth returned an unexpected profile or guild response")
+            raise HTTPException(
+                status_code=502,
+                detail="Discord 계정 정보를 올바르게 확인하지 못했습니다. 다시 로그인해 주세요.",
+            )
     except httpx.HTTPStatusError as exc:
         logger.exception("Discord OAuth failed during %s with HTTP %s", oauth_stage, exc.response.status_code)
         raise HTTPException(
