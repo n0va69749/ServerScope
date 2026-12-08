@@ -123,7 +123,7 @@ def _user_plan_snapshot(db: Session, user: User) -> dict:
     reserved = usage.reserved_audits if usage else 0
     return {
         "plan": context["plan"],
-        "plan_name": "PRO" if context["plan"] == "pro" else "FREE",
+        "plan_name": {"free": "FREE", "plus": "PLUS", "pro": "PRO"}.get(context["plan"], "FREE"),
         "billing_interval": context["billing_interval"],
         "limits": {
             "servers": limits["servers"],
@@ -148,8 +148,9 @@ def _user_plan_snapshot(db: Session, user: User) -> dict:
 
 def _history_scope(db: Session, user: User) -> tuple[str, datetime | None, list[str]]:
     context = plan_context(db, user.discord_id)
-    if context["plan"] == "pro":
-        return "pro", utcnow() - timedelta(days=90), []
+    if context["plan"] in {"plus", "pro"}:
+        days = PLAN_LIMITS[context["plan"]]["history_days"]
+        return context["plan"], utcnow() - timedelta(days=days), []
     ids = db.scalars(
         select(AuditRun.id)
         .where(AuditRun.user_id == user.discord_id)
@@ -729,7 +730,7 @@ def register_guild(
     if registered_count >= limit:
         raise HTTPException(
             status_code=403,
-            detail=f"{'FREE' if context['plan'] == 'free' else 'PRO'} 요금제는 서버를 최대 {limit}개까지 등록할 수 있습니다. 요금제를 확인해 주세요.",
+            detail=f"{context['plan'].upper()} 요금제는 서버를 최대 {limit}개까지 등록할 수 있습니다. 요금제를 확인해 주세요.",
         )
     db.add(RegisteredGuild(
         user_id=user.discord_id,
@@ -924,13 +925,13 @@ def run_audit(
     if guild_id not in {row.guild_id for row in eligible_rows}:
         raise HTTPException(
             status_code=403,
-            detail="현재 요금제의 서버 등록 한도를 초과한 서버입니다. 등록을 해제하거나 PRO 요금제를 이용해 주세요.",
+            detail="현재 요금제의 서버 등록 한도를 초과한 서버입니다. 등록을 해제하거나 상위 요금제를 이용해 주세요.",
         )
     usage = get_plan_usage(db, user.discord_id, context["period_start"], create=True)
     if usage.used_audits + usage.reserved_audits >= limits["audits"]:
         raise HTTPException(
             status_code=429,
-            detail=f"이번 달 검사 횟수 {limits['audits']}회를 모두 사용했습니다. 다음 이용 기간에 초기화되거나 PRO 요금제를 이용할 수 있습니다.",
+            detail=f"이번 달 검사 횟수 {limits['audits']}회를 모두 사용했습니다. 다음 이용 기간에 초기화되거나 상위 요금제를 이용할 수 있습니다.",
         )
 
     job_id = str(uuid.uuid4())
@@ -1094,7 +1095,7 @@ def guild_audit_history(
         AuditRun.user_id == user.discord_id,
         AuditRun.guild_id == guild_id,
     )
-    if plan == "pro":
+    if plan in {"plus", "pro"}:
         query = query.where(AuditRun.created_at >= cutoff)
     elif not allowed_ids:
         return {"audits": []}
@@ -1267,7 +1268,7 @@ def get_audit(
     if run is None or run.user_id != user.discord_id:
         raise HTTPException(status_code=404, detail="검사 기록을 찾을 수 없습니다.")
     plan, cutoff, allowed_ids = _history_scope(db, user)
-    if plan == "pro" and run.created_at < cutoff:
+    if plan in {"plus", "pro"} and run.created_at < cutoff:
         raise HTTPException(status_code=404, detail="이 검사 기록은 현재 요금제의 보관 기간이 지났습니다.")
     if plan == "free" and audit_id not in allowed_ids:
         raise HTTPException(status_code=404, detail="FREE 요금제에서는 최근 검사 기록 3건만 조회할 수 있습니다.")
