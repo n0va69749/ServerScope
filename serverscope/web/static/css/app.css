@@ -2022,3 +2022,33 @@ body::before {
 @media(max-width:1100px){.public-pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.public-pricing-grid{grid-template-columns:1fr;gap:12px}.public-pricing-grid .pricing-card:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){.pricing-card-pro::before{animation:none}.public-pricing-grid .pricing-card{transition:none}}
+
+
+/* Unified violet identity, ambient sparkle and comparison CTA placement */
+.pricing-page{--pricing-violet:#a78bfa;--pricing-lilac:#d7c5ff;--pricing-deep:#211a32}
+.pricing-comparison-top{margin:0 0 20px;min-height:82px;border-color:rgba(167,139,250,.58);background:linear-gradient(105deg,rgba(111,78,174,.28),rgba(46,34,72,.72) 58%,rgba(28,23,43,.96));box-shadow:0 8px 30px rgba(111,78,174,.12)}
+.pricing-comparison-top .pricing-more-icon{border-color:#8068b5;background:rgba(167,139,250,.2);color:#e0d2ff}
+.public-pricing-grid .pricing-card{isolation:isolate;border-color:rgba(153,126,207,.48);background:radial-gradient(ellipse at 50% 0%,rgba(158,126,224,.19),transparent 58%),linear-gradient(155deg,#252033,#1b1925 72%);box-shadow:0 10px 32px rgba(42,27,73,.2)}
+.public-pricing-grid .pricing-card::after{content:"";position:absolute;z-index:-1;inset:-55% -80%;pointer-events:none;background:linear-gradient(112deg,transparent 43%,rgba(222,207,255,.07) 49%,rgba(235,224,255,.2) 50%,rgba(222,207,255,.07) 51%,transparent 57%);transform:translateX(-70%) rotate(12deg);animation:pricing-card-shimmer 8s ease-in-out infinite}
+.public-pricing-grid .pricing-card:nth-child(2)::after{animation-delay:1.6s}
+.public-pricing-grid .pricing-card:nth-child(3)::after{animation-delay:3.2s}
+.public-pricing-grid .pricing-card:nth-child(4)::after{animation-delay:4.8s}
+.public-pricing-grid .pricing-card-plus{border-color:#8067b1;background:radial-gradient(ellipse at 15% 0%,rgba(172,139,255,.24),transparent 58%),linear-gradient(155deg,#29213a,#1b1927 72%);box-shadow:0 12px 34px rgba(100,72,153,.2)}
+.public-pricing-grid .pricing-card-pro{border-color:#a78bfa;background:radial-gradient(ellipse at 90% 0%,rgba(174,142,255,.28),transparent 54%),linear-gradient(150deg,#2b2340,#201a30 60%,#191724);box-shadow:0 0 0 1px rgba(190,164,255,.15),0 16px 42px rgba(115,82,184,.2)}
+.pricing-card-pro::before{background:linear-gradient(90deg,transparent,#8e70d4,#e2d4ff,#a78bfa,transparent);background-size:220% 100%;animation:pro-edge-flow 4.5s linear infinite}
+.pricing-card-pro .plan-tag-pro{border-color:#9c80d6;background:rgba(167,139,250,.17);color:#e0d2ff}
+.pricing-card-pro .pricing-price{color:#e3d5ff}
+.pricing-card-pro .pricing-action{border-color:#9d82dc;background:linear-gradient(110deg,#a78bfa,#7657bb);color:#fff;box-shadow:0 5px 22px rgba(151,117,224,.25)}
+.public-pricing-grid .pricing-card-premium{border-color:#c1a7ff;background:radial-gradient(ellipse at 50% 0%,rgba(185,151,255,.36),transparent 58%),linear-gradient(150deg,#34264b 0%,#241b37 55%,#191624 100%);box-shadow:0 0 0 1px rgba(204,180,255,.22),0 20px 54px rgba(128,91,204,.26)}
+.pricing-card-premium .pricing-action{border-color:#b69af4;background:linear-gradient(110deg,#b39af0,#8666d1);box-shadow:0 7px 26px rgba(154,119,229,.32)}
+.pricing-card .pricing-name,.pricing-card .pricing-price{ text-shadow:0 0 16px rgba(190,164,255,.14)}
+.pricing-card-plus .pricing-name,.pricing-card-pro .pricing-name{color:#e2d5ff}
+.pricing-card-plus .pricing-price{color:#dfd0ff}
+.pricing-card .plan-tag{border-color:rgba(177,151,229,.45);background:rgba(151,119,210,.13);color:#d8c8f5}
+.pricing-card .pricing-action{transition:transform .22s ease,filter .22s ease,box-shadow .22s ease}
+.pricing-card .pricing-action:hover{filter:brightness(1.13);box-shadow:0 8px 28px rgba(157,124,226,.3)}
+.pricing-page .page-heading .eyebrow{color:#b69be9}
+@keyframes pricing-card-shimmer{0%,12%{transform:translateX(-78%) rotate(12deg);opacity:0}25%{opacity:1}55%,100%{transform:translateX(78%) rotate(12deg);opacity:0}}
+@media(max-width:1100px){.public-pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.public-pricing-grid{grid-template-columns:1fr}.pricing-comparison-top{margin-bottom:14px}}
+@media(prefers-reduced-motion:reduce){.public-pricing-grid .pricing-card::after,.pricing-card-pro::before,.pricing-card-premium{animation:none!important}}
