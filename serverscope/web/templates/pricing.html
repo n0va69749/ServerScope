@@ -63,12 +63,11 @@
           </article>
           <article class="pricing-card pricing-card-plus">
             <div class="pricing-card-top"><div><div class="pricing-name">PLUS</div><div class="pricing-caption">서버 관리를 조금 더 넓히려는 운영자</div></div><span class="plan-tag">실속형</span></div>
-            <div class="pricing-period-switch plus-period-switch" role="group" aria-label="PLUS 구독 기간 선택">
-              <button class="pricing-period-button plus-period-button active" type="button" data-plus-period="monthly" aria-pressed="true">월간</button>
-              <button class="pricing-period-button plus-period-button" type="button" data-plus-period="yearly" aria-pressed="false">연간</button>
+            <div class="pricing-period-switch plus-period-switch plus-monthly-only" aria-label="PLUS 월간 구독">
+              <span class="pricing-period-button active" aria-current="true">월간 구독</span>
             </div>
             <div class="pricing-price"><span id="plus-price">₩2,900</span> <small id="plus-period">/ 월</small></div>
-            <div class="pricing-billing-detail" id="plus-billing-detail" aria-live="polite">매월 결제</div>
+            <div class="pricing-billing-detail" id="plus-billing-detail" aria-live="polite">월간 결제만 지원 · 연간 결제 미지원</div>
             <div class="pricing-summary">무료 플랜보다 여유로운 서버 수와 검사 횟수가 필요할 때.</div>
             <div class="pricing-divider"></div>
             <ul class="pricing-features">
@@ -134,10 +133,6 @@
       const period = document.getElementById("pro-period");
       const detail = document.getElementById("pro-billing-detail");
       const discount = document.getElementById("pro-discount");
-      const plusButtons = document.querySelectorAll(".plus-period-button");
-      const plusPrice = document.getElementById("plus-price");
-      const plusPeriod = document.getElementById("plus-period");
-      const plusDetail = document.getElementById("plus-billing-detail");
       const premiumButtons = document.querySelectorAll(".premium-period-button");
       const premiumPrice = document.getElementById("premium-price");
       const premiumPeriod = document.getElementById("premium-period");
