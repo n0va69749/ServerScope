@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import hmac
 import json
+import logging
 import re
 import secrets
 import uuid
@@ -32,6 +33,7 @@ from .payment_routes import build_payment_router
 from .recurring_billing import build_recurring_router
 
 ROOT = Path(__file__).resolve().parent
+logger = logging.getLogger("serverscope.oauth")
 settings = Settings.from_env()
 engine, SessionLocal = build_database(settings.database_url)
 
@@ -556,6 +558,7 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
     if not code or not state or not expected or not hmac.compare_digest(expected, state):
         raise HTTPException(status_code=400, detail="OAuth state 검증에 실패했습니다. 다시 로그인해 주세요.")
 
+    oauth_stage = "token_exchange"
     try:
         token_response = httpx.post(
             "https://discord.com/api/v10/oauth2/token",
@@ -569,17 +572,50 @@ def oauth_callback(request: Request, code: str = "", state: str = "", db: Sessio
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=12.0,
         )
-        token_response.raise_for_status()
+        if not token_response.is_success:
+            logger.warning(
+                "Discord OAuth token exchange rejected: status=%s response=%s",
+                token_response.status_code,
+                token_response.text[:300],
+            )
+            token_response.raise_for_status()
         access_token = token_response.json()["access_token"]
         headers = {"Authorization": f"Bearer {access_token}"}
+
+        oauth_stage = "profile_lookup"
         profile_response = httpx.get("https://discord.com/api/v10/users/@me", headers=headers, timeout=12.0)
+        if not profile_response.is_success:
+            logger.warning(
+                "Discord OAuth profile lookup rejected: status=%s response=%s",
+                profile_response.status_code,
+                profile_response.text[:300],
+            )
+            profile_response.raise_for_status()
+
+        oauth_stage = "guild_lookup"
         guild_response = httpx.get("https://discord.com/api/v10/users/@me/guilds", headers=headers, timeout=12.0)
-        profile_response.raise_for_status()
-        guild_response.raise_for_status()
+        if not guild_response.is_success:
+            logger.warning(
+                "Discord OAuth guild lookup rejected: status=%s response=%s",
+                guild_response.status_code,
+                guild_response.text[:300],
+            )
+            guild_response.raise_for_status()
+
         profile = profile_response.json()
         guilds = guild_response.json()
+    except httpx.HTTPStatusError as exc:
+        logger.exception("Discord OAuth failed during %s with HTTP %s", oauth_stage, exc.response.status_code)
+        raise HTTPException(
+            status_code=502,
+            detail=f"Discord 인증 단계({oauth_stage})에서 거부됐습니다. 잠시 후 다시 시도해 주세요.",
+        ) from exc
     except (httpx.HTTPError, KeyError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="Discord 계정을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.") from exc
+        logger.exception("Discord OAuth failed during %s (%s)", oauth_stage, type(exc).__name__)
+        raise HTTPException(
+            status_code=502,
+            detail=f"Discord 인증 단계({oauth_stage})에서 통신 또는 응답 오류가 발생했습니다.",
+        ) from exc
 
     user_id = str(profile["id"])
     user = db.get(User, user_id)
