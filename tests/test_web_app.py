@@ -19,7 +19,7 @@ os.environ["COOKIE_SECURE"] = "false"
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from serverscope.web.main import SessionLocal, _enqueue_due_scheduled_audits, _guild_access, _next_scheduled_audit_time, app, settings
+from serverscope.web.main import SessionLocal, _check_discord_response, _discord_oauth_cooldown_remaining, _enqueue_due_scheduled_audits, _guild_access, _next_scheduled_audit_time, app, settings
 from serverscope.web.models import AuditJob, AuditQuotaReservation, GuildAccess, PaymentRecord, PaymentSubscription, PlanUsage, RegisteredGuild, ScheduledAudit, User, UserPlan, WorkerGuild, WorkerState, utcnow
 
 
@@ -726,6 +726,40 @@ class WebApplicationTests(unittest.TestCase):
         with TestClient(app) as client:
             response = client.get("/api/me")
         self.assertEqual(response.status_code, 401)
+
+
+    def test_discord_oauth_429_honors_retry_after_and_starts_cooldown(self):
+        response = httpx.Response(
+            429,
+            headers={
+                "Retry-After": "3",
+                "X-RateLimit-Scope": "global",
+                "X-RateLimit-Global": "true",
+            },
+            json={"message": "temporarily blocked"},
+        )
+        with patch("serverscope.web.main._oauth_rate_limit_until", 0.0):
+            with self.assertRaises(HTTPException) as raised:
+                _check_discord_response(response, "token_exchange")
+
+            self.assertEqual(raised.exception.status_code, 503)
+            self.assertEqual(raised.exception.headers["Retry-After"], "3")
+            self.assertIn("3초", raised.exception.detail)
+            self.assertGreaterEqual(_discord_oauth_cooldown_remaining(), 2)
+
+    def test_discord_oauth_429_uses_json_retry_after_when_header_is_missing(self):
+        response = httpx.Response(
+            429,
+            json={"message": "rate limited", "retry_after": 4.5},
+        )
+        with patch("serverscope.web.main._oauth_rate_limit_until", 0.0):
+            with self.assertRaises(HTTPException) as raised:
+                _check_discord_response(response, "guild_lookup")
+
+            self.assertEqual(raised.exception.status_code, 503)
+            self.assertEqual(raised.exception.headers["Retry-After"], "5")
+            self.assertGreaterEqual(_discord_oauth_cooldown_remaining(), 4)
+
 
 
 if __name__ == "__main__":
