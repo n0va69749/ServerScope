@@ -2132,3 +2132,87 @@ body::before {
   .public-pricing-grid .pricing-card::after,
   .public-pricing-grid .pricing-card-premium { animation:none!important; }
 }
+
+
+/* Pricing motion identities v6: FREE stays still; paid tiers each get distinct motion */
+.public-pricing-grid > .pricing-card:first-child {
+  animation:none!important;
+  transition:none!important;
+}
+.public-pricing-grid > .pricing-card:first-child:hover {
+  transform:none!important;
+  box-shadow:0 10px 32px rgba(42,27,73,.2);
+}
+.public-pricing-grid > .pricing-card:first-child::before,
+.public-pricing-grid > .pricing-card:first-child::after {
+  content:none!important;
+  animation:none!important;
+}
+
+/* PLUS — soft rising lavender star particles */
+.public-pricing-grid > .pricing-card-plus {
+  animation:none;
+}
+.public-pricing-grid > .pricing-card-plus::after {
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:8% 0;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 13% 72%,rgba(236,222,255,.92) 0 1px,transparent 2.5px),
+    radial-gradient(circle at 31% 35%,rgba(190,160,255,.8) 0 1.3px,transparent 3px),
+    radial-gradient(circle at 53% 84%,rgba(227,208,255,.88) 0 1px,transparent 2.5px),
+    radial-gradient(circle at 76% 25%,rgba(190,160,255,.85) 0 1.2px,transparent 3px),
+    radial-gradient(circle at 91% 61%,rgba(239,225,255,.8) 0 1px,transparent 2.5px);
+  filter:drop-shadow(0 0 5px rgba(189,155,255,.75));
+  opacity:.45;
+  transform:translate3d(0,8px,0);
+  animation:plus-star-drift 4.2s ease-in-out infinite;
+  mix-blend-mode:screen;
+}
+@keyframes plus-star-drift {
+  0%,100% { opacity:.28; transform:translate3d(0,8px,0) scale(.98); }
+  50% { opacity:.9; transform:translate3d(0,-9px,0) scale(1.025); }
+}
+
+/* PRO — a sharper scan beam travelling from left to right */
+.public-pricing-grid > .pricing-card-pro::after {
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:-75% -95%;
+  pointer-events:none;
+  background:linear-gradient(108deg,transparent 43%,rgba(167,139,250,.04) 47%,rgba(222,207,255,.65) 50%,rgba(167,139,250,.08) 53%,transparent 58%);
+  filter:drop-shadow(0 0 12px rgba(172,139,255,.8));
+  opacity:0;
+  transform:translate3d(-125%,0,0) rotate(10deg);
+  animation:pro-scan-beam 4.6s cubic-bezier(.45,0,.25,1) infinite;
+  mix-blend-mode:screen;
+}
+@keyframes pro-scan-beam {
+  0%,12% { opacity:0; transform:translate3d(-125%,0,0) rotate(10deg); }
+  24% { opacity:.95; }
+  66% { opacity:.72; transform:translate3d(125%,0,0) rotate(10deg); }
+  78%,100% { opacity:0; transform:translate3d(145%,0,0) rotate(10deg); }
+}
+
+/* PREMIUM — slow floating aura and a broad diagonal silk sheen */
+.public-pricing-grid > .pricing-card-premium {
+  animation:premium-float-glow 3.2s ease-in-out infinite;
+}
+.public-pricing-grid > .pricing-card-premium::before {
+  animation:premium-sheen 6.2s ease-in-out infinite;
+}
+.public-pricing-grid > .pricing-card-premium::after {
+  content:none!important;
+  animation:none!important;
+}
+@media(prefers-reduced-motion:reduce) {
+  .public-pricing-grid > .pricing-card-plus::after,
+  .public-pricing-grid > .pricing-card-pro::after,
+  .public-pricing-grid > .pricing-card-premium,
+  .public-pricing-grid > .pricing-card-premium::before {
+    animation:none!important;
+  }
+}
