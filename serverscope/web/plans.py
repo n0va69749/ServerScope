@@ -11,6 +11,7 @@ from .models import AuditQuotaReservation, PlanUsage, UserPlan
 
 PLAN_LIMITS = {
     "free": {"servers": 1, "audits": 3, "history_limit": 3, "history_days": None},
+    "plus": {"servers": 2, "audits": 12, "history_limit": None, "history_days": 30},
     "pro": {"servers": 5, "audits": 30, "history_limit": None, "history_days": 90},
 }
 
@@ -45,7 +46,7 @@ def plan_context(db: Session, user_id: str, now: datetime | None = None) -> dict
     current = as_utc(now or datetime.now(timezone.utc))
     record = ensure_user_plan(db, user_id)
     if (
-        record.plan == "pro"
+        record.plan in {"plus", "pro"}
         and record.subscription_status == "active"
         and record.current_period_start is not None
         and record.current_period_end is not None
@@ -54,7 +55,7 @@ def plan_context(db: Session, user_id: str, now: datetime | None = None) -> dict
         end = as_utc(record.current_period_end)
         if start <= current < end:
             return {
-                "plan": "pro",
+                "plan": record.plan,
                 "billing_interval": record.billing_interval,
                 "period_start": start,
                 "period_end": end,
