@@ -61,6 +61,22 @@
             </ul>
             <a class="pricing-action" href="/auth/login">무료로 시작하기 <span>↗</span></a>
           </article>
+          <article class="pricing-card pricing-card-plus">
+            <div class="pricing-card-top"><div><div class="pricing-name">PLUS</div><div class="pricing-caption">서버 관리를 조금 더 넓히려는 운영자</div></div><span class="plan-tag">실속형</span></div>
+            <div class="pricing-period-switch plus-period-switch" role="group" aria-label="PLUS 구독 기간 선택">
+              <button class="pricing-period-button plus-period-button active" type="button" data-plus-period="monthly" aria-pressed="true">월간</button>
+              <button class="pricing-period-button plus-period-button" type="button" data-plus-period="yearly" aria-pressed="false">연간</button>
+            </div>
+            <div class="pricing-price"><span id="plus-price">₩2,900</span> <small id="plus-period">/ 월</small></div>
+            <div class="pricing-billing-detail" id="plus-billing-detail" aria-live="polite">매월 결제</div>
+            <div class="pricing-summary">무료 플랜보다 여유로운 서버 수와 검사 횟수가 필요할 때.</div>
+            <div class="pricing-divider"></div>
+            <ul class="pricing-features">
+              <li><b>서버 등록 최대 2개</b></li><li><b>월 검사 12회</b> · 계정 전체 합산</li>
+              <li>기본 보안 검사 및 위험 항목 확인</li><li>검사 기록 30일 보관</li>
+            </ul>
+            <div class="pricing-action pricing-action-disabled" aria-disabled="true">결제 준비 중</div>
+          </article>
           <article class="pricing-card pricing-card-pro">
             <div class="pricing-card-top"><div><div class="pricing-name">PRO</div><div class="pricing-caption">여러 서버를 꾸준히 관리하는 운영자</div></div><span class="plan-tag plan-tag-pro">PRO</span></div>
             <div class="pricing-period-switch" role="group" aria-label="구독 기간 선택">
@@ -98,7 +114,7 @@
             {% if logged_in %}<a class="pricing-action premium-action" href="/billing">PREMIUM 구독 준비 <span>↗</span></a>{% else %}<a class="pricing-action premium-action" href="/auth/login">로그인 후 구독 준비 <span>↗</span></a>{% endif %}
             <a class="pricing-more-link pricing-more-link-all" href="/plan-comparison">
               <span class="pricing-more-icon" aria-hidden="true"><span>▤</span></span>
-              <span class="pricing-more-copy"><span class="pricing-more-eyebrow">PLAN COMPARISON</span><strong>FREE · PRO · PREMIUM 전체 비교하기</strong><small>세 요금제의 기능과 제공 범위를 자세히 확인하세요</small></span>
+              <span class="pricing-more-copy"><span class="pricing-more-eyebrow">PLAN COMPARISON</span><strong>FREE · PLUS · PRO · PREMIUM 전체 비교하기</strong><small>네 요금제의 기능과 제공 범위를 자세히 확인하세요</small></span>
               <span class="pricing-more-arrow" aria-hidden="true">↗</span>
             </a>
           </article>
@@ -118,6 +134,10 @@
       const period = document.getElementById("pro-period");
       const detail = document.getElementById("pro-billing-detail");
       const discount = document.getElementById("pro-discount");
+      const plusButtons = document.querySelectorAll(".plus-period-button");
+      const plusPrice = document.getElementById("plus-price");
+      const plusPeriod = document.getElementById("plus-period");
+      const plusDetail = document.getElementById("plus-billing-detail");
       const premiumButtons = document.querySelectorAll(".premium-period-button");
       const premiumPrice = document.getElementById("premium-price");
       const premiumPeriod = document.getElementById("premium-period");
@@ -136,6 +156,20 @@
           period.textContent = yearly ? "/ 년" : "/ 월";
           detail.textContent = yearly ? "월 환산 약 ₩2,917 · 연 1회 결제" : "매월 결제";
           discount.hidden = !yearly;
+        });
+      });
+
+      plusButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const yearly = button.dataset.plusPeriod === "yearly";
+          plusButtons.forEach((item) => {
+            const active = item === button;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-pressed", String(active));
+          });
+          plusPrice.textContent = yearly ? "₩29,000" : "₩2,900";
+          plusPeriod.textContent = yearly ? "/ 년" : "/ 월";
+          plusDetail.textContent = yearly ? "월 환산 약 ₩2,417 · 연 1회 결제" : "매월 결제";
         });
       });
 
