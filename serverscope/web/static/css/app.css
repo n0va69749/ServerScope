@@ -1997,3 +1997,28 @@ body::before {
 @keyframes premium-float-glow {0%,100%{box-shadow:0 0 0 1px rgba(175,140,255,.10),0 18px 44px rgba(99,64,170,.12)}50%{box-shadow:0 0 0 1px rgba(175,140,255,.24),0 20px 54px rgba(99,64,170,.23)}}
 @media(max-width:900px){.public-pricing-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.pricing-card-premium,.pricing-card-premium::before{animation:none}}
+
+
+/* Four-tier pricing layout and elevated plan identities */
+.public-pricing-grid{grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:14px}
+.public-pricing-grid .pricing-card{position:relative;min-width:0;transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease,background .28s ease}
+.public-pricing-grid .pricing-card:hover{transform:translateY(-5px)}
+.public-pricing-grid .pricing-card-plus{overflow:hidden;border-color:#5c4b79;background:radial-gradient(ellipse at 10% 0%,rgba(177,139,255,.16),transparent 58%),linear-gradient(155deg,#211d2b,#191820 72%);box-shadow:0 10px 28px rgba(0,0,0,.15)}
+.pricing-card-plus::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,#a98be8,#e0c7ff,transparent);opacity:.85}
+.pricing-card-plus .plan-tag{border-color:#8068a8;background:rgba(143,112,214,.14);color:#d8c6f7}
+.pricing-card-plus .pricing-price{color:#e6d9ff}
+.plus-monthly-only{display:inline-flex;align-items:center;min-height:31px;padding:0 10px;border:1px solid rgba(171,143,218,.35);border-radius:7px;background:rgba(139,105,194,.1);color:#cdb9ee;font-size:10px;font-weight:700}
+.pricing-card-pro{overflow:hidden;border-color:#9a7849;background:radial-gradient(ellipse at 90% 0%,rgba(235,184,111,.19),transparent 52%),linear-gradient(150deg,#2b241c,#1c1a1b 58%,#17161b);box-shadow:0 0 0 1px rgba(225,178,112,.1),0 16px 38px rgba(120,82,35,.12)}
+.pricing-card-pro::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,#d9ad70,#fff0c8,#d9ad70,transparent);background-size:200% 100%;animation:pro-edge-flow 5s linear infinite}
+.pricing-card-pro .plan-tag-pro{border-color:#b58a54;background:rgba(195,147,83,.16);color:#f1d4a9}
+.pricing-card-pro .pricing-price{color:#ffe0ad}
+.pricing-card-pro .pricing-action{border-color:#c49a61;background:linear-gradient(105deg,#bd9259,#87613a);color:#fff8ed;box-shadow:0 5px 18px rgba(176,126,64,.18)}
+.pricing-card-premium{border-color:#a78af0;background:radial-gradient(ellipse at 50% 0%,rgba(171,133,255,.3),transparent 58%),linear-gradient(150deg,#302342 0%,#20192d 55%,#17151f 100%);box-shadow:0 0 0 1px rgba(190,164,255,.18),0 20px 52px rgba(112,76,184,.22);animation:premium-float-glow 4.8s ease-in-out infinite}
+.pricing-card-premium .pricing-name{color:#e6d8ff;text-shadow:0 0 18px rgba(194,164,255,.3)}
+.pricing-card-premium .pricing-price{color:#e8d9ff;text-shadow:0 0 20px rgba(173,137,255,.18)}
+.pricing-card-premium .pricing-action{box-shadow:0 6px 22px rgba(145,105,220,.25)}
+.pricing-card-pro .pricing-card-top,.pricing-card-premium .pricing-card-top,.pricing-card-plus .pricing-card-top{position:relative;z-index:1}
+@keyframes pro-edge-flow{to{background-position:200% 0}}
+@media(max-width:1100px){.public-pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.public-pricing-grid{grid-template-columns:1fr;gap:12px}.public-pricing-grid .pricing-card:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.pricing-card-pro::before{animation:none}.public-pricing-grid .pricing-card{transition:none}}
